@@ -1,0 +1,7 @@
+{
+  "extensionName": { "message": "NeoFetchSpy" },
+  "extensionDescription": {
+    "message": "Inspect and rewrite fetch responses with precise local rules."
+  },
+  "actionTitle": { "message": "NeoFetchSpy" }
+}

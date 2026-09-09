@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "NeoFetchSpy" },
+  "extensionDescription": { "message": "使用精确的本地规则检查并改写 fetch 响应。" },
+  "actionTitle": { "message": "NeoFetchSpy" }
+}

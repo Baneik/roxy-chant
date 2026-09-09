@@ -1,0 +1,227 @@
+import type { RuntimeRule } from './schema';
+
+export interface RequestSnapshot {
+  url: string;
+  method: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  postForm: Record<string, string>;
+}
+
+export interface RuleSelection {
+  rule: RuntimeRule;
+  request: RequestSnapshot;
+}
+
+interface CompiledEntry {
+  key: string;
+  matches: (value: string) => boolean;
+}
+
+interface CompiledRule {
+  rule: RuntimeRule;
+  urlMatches: (value: string) => boolean;
+  query: CompiledEntry[];
+  headers: CompiledEntry[];
+  postForm: CompiledEntry[];
+}
+
+export interface RuleIndex {
+  readonly size: number;
+  select(input: RequestInfo | URL, init?: RequestInit): Promise<RuleSelection | null>;
+}
+
+export function createRuleIndex(rules: RuntimeRule[], baseHref = currentBaseHref()): RuleIndex {
+  const compiled = rules.map(compileRule);
+  return {
+    size: compiled.length,
+    async select(input, init) {
+      if (compiled.length === 0) return null;
+      const request = inspectRequest(input, init, baseHref);
+      const candidates = compiled.filter((rule) => matchesMetadata(rule, request));
+      if (candidates.length === 0) return null;
+
+      const needsForm = candidates.some((candidate) => candidate.postForm.length > 0);
+      if (needsForm) request.postForm = await readPostForm(input, init, request.headers);
+
+      const matched = candidates.find((candidate) =>
+        matchesPartial(candidate.postForm, request.postForm),
+      );
+      return matched ? { rule: matched.rule, request } : null;
+    },
+  };
+}
+
+export function matchWildcard(pattern: string, value: string): boolean {
+  return compileWildcard(pattern)(value);
+}
+
+export function inspectRequest(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  baseHref = currentBaseHref(),
+): RequestSnapshot {
+  const request = isRequest(input) ? input : null;
+  const rawUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : (request?.url ?? String(input));
+  const url = normalizeUrl(rawUrl, baseHref);
+  const parsedUrl = safeUrl(url);
+  const query: Record<string, string> = {};
+  parsedUrl?.searchParams.forEach((value, key) => {
+    query[key] = value;
+  });
+
+  return {
+    url: parsedUrl?.href ?? url,
+    method: (init?.method ?? request?.method ?? 'GET').toUpperCase(),
+    query,
+    headers:
+      init?.headers === undefined
+        ? headersToRecord(request?.headers)
+        : headersToRecord(init.headers),
+    postForm: {},
+  };
+}
+
+export function headersToRecord(
+  headers: HeadersInit | Headers | undefined,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!headers) return result;
+  new Headers(headers).forEach((value, key) => {
+    result[key.toLowerCase()] = value;
+  });
+  return result;
+}
+
+function compileRule(rule: RuntimeRule): CompiledRule {
+  return {
+    rule,
+    urlMatches: compileWildcard(rule.match.url),
+    query: compileMap(rule.match.query),
+    headers: compileMap(rule.match.headers, true),
+    postForm: compileMap(rule.match.postForm),
+  };
+}
+
+function compileMap(
+  input: Record<string, string> | undefined,
+  lowercaseKeys = false,
+): CompiledEntry[] {
+  if (!input) return [];
+  return Object.entries(input).map(([key, value]) => ({
+    key: lowercaseKeys ? key.toLowerCase() : key,
+    matches: compileWildcard(value),
+  }));
+}
+
+function compileWildcard(pattern: string): (value: string) => boolean {
+  if (pattern === '*') return () => true;
+  const source = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  try {
+    const regex = new RegExp(`^${source}$`, 'i');
+    return (value) => regex.test(value);
+  } catch {
+    return () => false;
+  }
+}
+
+function matchesMetadata(rule: CompiledRule, request: RequestSnapshot): boolean {
+  if (!rule.urlMatches(request.url)) return false;
+  const method = rule.rule.match.method;
+  if (method !== '*' && method !== request.method) return false;
+  return matchesPartial(rule.query, request.query) && matchesPartial(rule.headers, request.headers);
+}
+
+function matchesPartial(entries: CompiledEntry[], target: Record<string, string>): boolean {
+  return entries.every((entry) => {
+    const value = target[entry.key];
+    return value !== undefined && entry.matches(value);
+  });
+}
+
+async function readPostForm(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  headers: Record<string, string>,
+): Promise<Record<string, string>> {
+  if (init?.body !== undefined && init.body !== null) {
+    return bodyToForm(init.body, headers);
+  }
+  if (!isRequest(input)) return {};
+  try {
+    return formDataToRecord(await input.clone().formData());
+  } catch {
+    return {};
+  }
+}
+
+async function bodyToForm(
+  body: BodyInit,
+  headers: Record<string, string>,
+): Promise<Record<string, string>> {
+  if (body instanceof URLSearchParams) return searchParamsToRecord(body);
+  if (body instanceof FormData) return formDataToRecord(body);
+  if (typeof body === 'string') return parseUrlEncoded(body, headers);
+  if (body instanceof Blob) return parseUrlEncoded(await body.text(), headers);
+  if (body instanceof ArrayBuffer) return parseUrlEncoded(new TextDecoder().decode(body), headers);
+  if (ArrayBuffer.isView(body)) {
+    return parseUrlEncoded(
+      new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)),
+      headers,
+    );
+  }
+  return {};
+}
+
+function parseUrlEncoded(text: string, headers: Record<string, string>): Record<string, string> {
+  if (!/\bapplication\/x-www-form-urlencoded\b/i.test(headers['content-type'] ?? '')) return {};
+  return searchParamsToRecord(new URLSearchParams(text));
+}
+
+function searchParamsToRecord(params: URLSearchParams): Record<string, string> {
+  const result: Record<string, string> = {};
+  params.forEach((value, key) => {
+    result[key] = value;
+  });
+  return result;
+}
+
+function formDataToRecord(form: FormData): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string') result[key] = value;
+  }
+  return result;
+}
+
+function normalizeUrl(value: string, baseHref: string): string {
+  try {
+    return new URL(value, baseHref).href;
+  } catch {
+    return value;
+  }
+}
+
+function safeUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+function isRequest(input: RequestInfo | URL): input is Request {
+  return typeof Request !== 'undefined' && input instanceof Request;
+}
+
+function currentBaseHref(): string {
+  return globalThis.location?.href ?? 'http://localhost/';
+}

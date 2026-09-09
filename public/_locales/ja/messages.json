@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "NeoFetchSpy" },
+  "extensionDescription": { "message": "ローカルルールで fetch レスポンスを検査・書き換えます。" },
+  "actionTitle": { "message": "NeoFetchSpy" }
+}
