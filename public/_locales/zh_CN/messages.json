@@ -1,5 +1,11 @@
 {
-  "extensionName": { "message": "NeoFetchSpy" },
-  "extensionDescription": { "message": "使用精确的本地规则检查并改写 fetch 响应。" },
-  "actionTitle": { "message": "NeoFetchSpy" }
+  "extensionName": {
+    "message": "Roxy Chant"
+  },
+  "extensionDescription": {
+    "message": "以洛琪希为灵感的轻量响应编辑器。匹配 fetch 请求，按规则重写 JSON 与文本，支持 WebDAV 同步。"
+  },
+  "actionTitle": {
+    "message": "Roxy Chant"
+  }
 }

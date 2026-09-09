@@ -41,15 +41,15 @@ export function applyStateCommand(
   clock = Date.now(),
 ): AppState {
   // Monotonic revisions protect edits even within the same millisecond or after clock rollback.
-  const now = Math.max(
+  let now = Math.max(
     clock,
     current.updatedAt + 1,
     current.settingsUpdatedAt + 1,
     current.presetsUpdatedAt + 1,
     current.ruleOrderUpdatedAt + 1,
-    ...current.rules.map((rule) => rule.updatedAt + 1),
-    ...Object.values(current.deletedRuleIds).map((time) => time + 1),
   );
+  for (const rule of current.rules) now = Math.max(now, rule.updatedAt + 1);
+  for (const time of Object.values(current.deletedRuleIds)) now = Math.max(now, time + 1);
   let next = { ...current, updatedAt: now };
   if (command.type === 'globals')
     return {

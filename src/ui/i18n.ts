@@ -4,7 +4,28 @@ import { storage } from 'wxt/utils/storage';
 export type Language = 'auto' | 'en' | 'zh-CN' | 'ja';
 
 const en = {
-  appName: 'NeoFetchSpy',
+  invalidKey: 'Use a unique, non-empty key.',
+  operationFailed: 'The operation could not be completed.',
+  conflictHint:
+    'This rule changed in another editor or during sync. Your draft is retained. Reload the saved rule, or duplicate this draft to keep both.',
+  reloadDraft: 'Reload saved rule',
+  preview: 'Response playground',
+  previewLocal: 'Local preview',
+  previewHint:
+    'Paste a sample response to test these actions and presets. This does not send a request or save the rule. Automatic type follows the configured actions.',
+  sampleResponse: 'Sample response',
+  previewOutput: 'Transformed response',
+  previewReady: 'Your result will appear here.',
+  runPreview: 'Run preview',
+  previewStale: 'Draft changed · run again',
+  previewChanged: 'Response modified',
+  previewUnchanged: 'No changes',
+  roxyTheme: 'Roxy theme',
+  roxyThemeHint: 'Blue hair, a quiet spell, and a touch of gold.',
+  workspace: 'RULE WORKSPACE',
+  emptyHint: 'Match a request. Shape the response. Keep the server untouched.',
+  ruleOrder: 'First match wins',
+  appName: 'Roxy Chant',
   appTagline: 'Shape API responses without touching the server.',
   globalEnabled: 'Extension enabled',
   enabled: 'Enabled',
@@ -128,9 +149,31 @@ const en = {
 } as const;
 
 type TranslationKey = keyof typeof en;
-type Dictionary = Partial<Record<TranslationKey, string>>;
+type Dictionary = Record<TranslationKey, string>;
 
 const zh: Dictionary = {
+  appName: 'Roxy Chant',
+  invalidKey: '请输入非空且不重复的键名。',
+  operationFailed: '操作未完成，请重试。',
+  conflictHint:
+    '这条规则已被其他设置页或同步更新。当前草稿已保留；可重新载入已保存规则，或复制草稿以保留两个版本。',
+  reloadDraft: '重新载入规则',
+  preview: '响应试验台',
+  previewLocal: '本地预览',
+  previewHint:
+    '粘贴示例响应，验证当前操作和预设变量。预览不会发送请求或保存规则；自动类型按当前操作判断。',
+  sampleResponse: '示例响应',
+  previewOutput: '处理结果',
+  previewReady: '运行后在这里查看处理结果。',
+  runPreview: '运行预览',
+  previewStale: '草稿已变更，请重新运行',
+  previewChanged: '响应已修改',
+  previewUnchanged: '响应未改变',
+  roxyTheme: '洛琪希主题',
+  roxyThemeHint: '蓝发、安静的咏唱，以及一点金色。',
+  workspace: '规则工作台',
+  emptyHint: '匹配请求，调整响应，让每一次调试都更从容。',
+  ruleOrder: '首条匹配生效',
   appTagline: '无需修改服务端，精准塑造 API 响应。',
   globalEnabled: '启用扩展',
   enabled: '已启用',
@@ -253,6 +296,55 @@ const zh: Dictionary = {
 };
 
 const ja: Dictionary = {
+  appName: 'Roxy Chant',
+  invalidKey: '空欄や重複のないキーを入力してください。',
+  operationFailed: '操作を完了できませんでした。',
+  conflictHint:
+    '別の画面または同期でルールが更新されました。下書きは保持されています。保存済みルールを再読込するか、下書きを複製してください。',
+  reloadDraft: '保存済みルールを再読込',
+  preview: 'レスポンスの試験場',
+  previewLocal: 'ローカルプレビュー',
+  previewHint:
+    'サンプルで操作とプリセットを確認できます。リクエストの送信や保存は行いません。自動形式は現在の操作に従います。',
+  sampleResponse: 'サンプルレスポンス',
+  previewOutput: '変換結果',
+  previewReady: '実行すると結果が表示されます。',
+  runPreview: 'プレビューを実行',
+  previewStale: '変更あり・再実行してください',
+  previewChanged: 'レスポンスを変更しました',
+  previewUnchanged: '変更なし',
+  roxyTheme: 'ロキシーテーマ',
+  roxyThemeHint: '青い髪、静かな詠唱、少しの金色。',
+  workspace: 'ルールワークスペース',
+  emptyHint: 'リクエストを選び、レスポンスを整えましょう。',
+  ruleOrder: '最初の一致が有効',
+  confirmUpload: 'このブラウザーの設定で WebDAV の文書を上書きしますか？',
+  confirmPull: 'WebDAV の文書をこのブラウザーにマージしますか？',
+  importComplete: '{count} 件のルールをインポートしました。',
+  importPartial: '{count} 件をインポートし、{failed} 件が失敗しました。',
+  exportComplete: 'ルールをエクスポートしました。',
+  english: 'English',
+  chinese: '简体中文',
+  japanese: '日本語',
+  copiedRule: 'ルールを複製しました',
+  deletedRule: 'ルールを削除しました',
+  createdRule: 'ルールを作成しました',
+  globalUpdated: '全体の状態を更新しました',
+  statusExists: '存在する',
+  statusNotExists: '存在しない',
+  statusEmpty: '空である',
+  statusNotEmpty: '空ではない',
+  textEquals: '文字列が等しい',
+  textNotEquals: '文字列が等しくない',
+  textContains: '文字列を含む',
+  textNotContains: '文字列を含まない',
+  textRegex: '正規表現に一致',
+  numberEquals: '数値が等しい',
+  numberNotEquals: '数値が等しくない',
+  numberGt: '数値がより大きい',
+  numberGte: '数値が以上',
+  numberLt: '数値がより小さい',
+  numberLte: '数値が以下',
   appTagline: 'サーバーを変更せずに API レスポンスを整形します。',
   globalEnabled: '拡張機能を有効化',
   enabled: '有効',
@@ -348,7 +440,7 @@ const ja: Dictionary = {
     'インターセプターは MAIN world で動作するため、ページスクリプトから実行時ルールを観察できます。',
 };
 
-const languageItem = storage.defineItem<Language>('local:neofetchspy:language', {
+const languageItem = storage.defineItem<Language>('local:roxy-chant:language', {
   fallback: 'auto',
 });
 
@@ -359,14 +451,31 @@ export function useI18n(): {
 } {
   const [language, setLanguageState] = useState<Language>('auto');
   useEffect(() => {
-    void languageItem.getValue().then(setLanguageState);
-    return languageItem.watch(setLanguageState);
+    let changed = false;
+    let mounted = true;
+    const stop = languageItem.watch((next) => {
+      changed = true;
+      setLanguageState(next);
+    });
+    void languageItem
+      .getValue()
+      .then((next) => {
+        if (mounted && !changed) setLanguageState(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+      stop();
+    };
   }, []);
 
   const locale = useMemo(() => resolveLocale(language), [language]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const t = useCallback(
     (key: TranslationKey, values: Record<string, string | number> = {}) => {
-      const dictionary = locale === 'zh-CN' ? zh : locale === 'ja' ? ja : {};
+      const dictionary: Partial<Dictionary> = locale === 'zh-CN' ? zh : locale === 'ja' ? ja : {};
       return interpolate(dictionary[key] ?? en[key], values);
     },
     [locale],

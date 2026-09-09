@@ -14,9 +14,10 @@
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm test && npm run build",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run build:firefox",
     "format": "biome format --write .",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "zip:firefox": "wxt zip -b firefox"
   },
   "dependencies": {
     "jsonpath-plus": "^10.4.0",

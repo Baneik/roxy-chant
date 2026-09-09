@@ -1,24 +1,25 @@
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   type AppState,
   createRule,
   createRulesExport,
-  normalizeRule,
   parseRulesImport,
   type Rule,
-  validateRule,
 } from '../../domain/schema';
-import { loadAppState, saveAppState } from '../../infrastructure/app-storage';
+import { loadAppState } from '../../infrastructure/app-storage';
+import { dispatchCommand } from '../../infrastructure/state-client';
 import { BrandMark, Button, Switch } from '../components/Primitives';
 import { useStoredState, useWebDavConfig } from '../hooks';
 import { useI18n } from '../i18n';
+import { useTheme } from '../theme';
 import { RuleEditor } from './RuleEditor';
 import { SettingsPanel } from './SettingsPanel';
 
 type View = 'rules' | 'settings';
 
 export function OptionsApp(): JSX.Element {
+  useTheme();
   const storedState = useStoredState();
   const webDavConfig = useWebDavConfig();
   const { language, setLanguage, t } = useI18n();
@@ -31,9 +32,13 @@ export function OptionsApp(): JSX.Element {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<{ message: string; error: boolean } | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const editRevision = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!storedState) return;
+    if (draftDirty && selectedId) return;
     const requested = new URLSearchParams(location.search).get('rule');
     const nextId =
       selectedId && storedState.rules.some((rule) => rule.id === selectedId)
@@ -42,11 +47,12 @@ export function OptionsApp(): JSX.Element {
           ? requested
           : (storedState.rules[0]?.id ?? null);
     setSelectedId(nextId);
-  }, [storedState, selectedId]);
+  }, [storedState, selectedId, draftDirty]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const selected = storedState?.rules.find((rule) => rule.id === selectedId) ?? null;
     if (!selected) {
+      if (draftDirty) return;
       setDraft(null);
       setDraftDirty(false);
       draftUpdatedAt.current = null;
@@ -58,7 +64,7 @@ export function OptionsApp(): JSX.Element {
       draftUpdatedAt.current = selected.updatedAt;
       return;
     }
-    if (!draftDirty && selected.updatedAt > (draftUpdatedAt.current ?? 0)) {
+    if (!draftDirty && selected.updatedAt !== draftUpdatedAt.current) {
       setDraft(structuredClone(selected));
       draftUpdatedAt.current = selected.updatedAt;
     }
@@ -122,152 +128,140 @@ export function OptionsApp(): JSX.Element {
     setView('settings');
   };
 
-  const saveCurrentRule = async (): Promise<void> => {
-    if (!draft) return;
-    const now = Date.now();
-    const nextRule = normalizeRule({ ...draft, updatedAt: now });
-    const validation = validateRule(nextRule, storedState.presets);
-    if (!validation.valid)
-      return notify(t('validationFailed', { errors: validation.errors.join('; ') }), true);
-    const current = await loadAppState();
-    await saveAppState({
-      ...current,
-      rules: current.rules.map((rule) => (rule.id === nextRule.id ? nextRule : rule)),
-      updatedAt: now,
-    });
-    setDraft(nextRule);
-    setDraftDirty(false);
-    draftUpdatedAt.current = nextRule.updatedAt;
-    notify(t('saved'));
+  const attempt = async (operation: () => Promise<void>): Promise<void> => {
+    try {
+      await operation();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : t('operationFailed'), true);
+    }
   };
 
-  const addRule = async (): Promise<void> => {
-    if (!confirmDraftNavigation()) return;
-    const now = Date.now();
-    const rule = { ...createRule(now), name: t('newRule') };
-    const current = await loadAppState();
-    await saveAppState({
-      ...current,
-      rules: [...current.rules, rule],
-      ruleOrderUpdatedAt: now,
-      updatedAt: now,
-    });
-    setView('rules');
-    setSelectedId(rule.id);
-    notify(t('createdRule'));
-  };
-
-  const duplicateRule = async (): Promise<void> => {
-    if (!draft) return;
-    const now = Date.now();
-    const copy = structuredClone(draft);
-    copy.id = createRule(now).id;
-    copy.name = `${draft.name} · ${t('duplicate')}`;
-    copy.createdAt = now;
-    copy.updatedAt = now;
-    const current = await loadAppState();
-    const index = current.rules.findIndex((rule) => rule.id === draft.id);
-    const rules = [...current.rules];
-    rules.splice(index + 1, 0, copy);
-    await saveAppState({ ...current, rules, ruleOrderUpdatedAt: now, updatedAt: now });
-    setSelectedId(copy.id);
-    notify(t('copiedRule'));
-  };
-
-  const deleteRule = async (): Promise<void> => {
-    if (!draft || !window.confirm(t('confirmDelete', { name: draft.name }))) return;
-    const now = Date.now();
-    const current = await loadAppState();
-    const index = current.rules.findIndex((rule) => rule.id === draft.id);
-    const rules = current.rules.filter((rule) => rule.id !== draft.id);
-    await saveAppState({
-      ...current,
-      rules,
-      deletedRuleIds: { ...current.deletedRuleIds, [draft.id]: now },
-      ruleOrderUpdatedAt: now,
-      updatedAt: now,
-    });
-    setSelectedId(rules[Math.min(index, rules.length - 1)]?.id ?? null);
-    notify(t('deletedRule'));
-  };
-
-  const moveRule = async (ruleId: string, offset: -1 | 1): Promise<void> => {
-    const current = await loadAppState();
-    const index = current.rules.findIndex((rule) => rule.id === ruleId);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= current.rules.length) return;
-    const rules = [...current.rules];
-    const rule = rules[index];
-    const other = rules[target];
-    if (!rule || !other) return;
-    rules[index] = other;
-    rules[target] = rule;
-    const now = Date.now();
-    await saveAppState({ ...current, rules, ruleOrderUpdatedAt: now, updatedAt: now });
-  };
-
-  const toggleRule = async (ruleId: string, enabled: boolean): Promise<void> => {
-    setDraft((current) => (current?.id === ruleId ? { ...current, enabled } : current));
-    const current = await loadAppState();
-    const now = Date.now();
-    await saveAppState({
-      ...current,
-      rules: current.rules.map((rule) =>
-        rule.id === ruleId ? { ...rule, enabled, updatedAt: now } : rule,
-      ),
-      updatedAt: now,
-    });
-  };
-
-  const importRules = async (file: File): Promise<void> => {
-    if (!confirmDraftNavigation()) return;
-    const result = parseRulesImport(await file.text());
-    if (result.rules.length === 0) return notify(result.errors.join('; '), true);
-    const current = await loadAppState();
-    const now = Date.now();
-    const existingIds = new Set(current.rules.map((rule) => rule.id));
-    const rules = result.rules.map((rule) => {
-      if (!existingIds.has(rule.id)) {
-        existingIds.add(rule.id);
-        return rule;
+  const saveCurrentRule = () =>
+    attempt(async () => {
+      if (!draft) return;
+      const revision = editRevision.current;
+      const next = await dispatchCommand({
+        type: 'save-rule',
+        rule: draft,
+        expectedUpdatedAt: draftUpdatedAt.current ?? draft.updatedAt,
+      });
+      const saved = next.rules.find((rule) => rule.id === draft.id);
+      if (!saved) return;
+      if (draftRef.current?.id === saved.id) {
+        draftUpdatedAt.current = saved.updatedAt;
+        if (editRevision.current === revision) {
+          setDraft(saved);
+          setDraftDirty(false);
+        }
       }
-      return { ...rule, id: createRule(now).id, createdAt: now, updatedAt: now };
+      notify(t('saved'));
     });
-    await saveAppState({
-      ...current,
-      rules: [...current.rules, ...rules],
-      ruleOrderUpdatedAt: now,
-      updatedAt: now,
+
+  const addRule = () =>
+    attempt(async () => {
+      if (!confirmDraftNavigation()) return;
+      const rule = { ...createRule(), name: t('newRule') };
+      await dispatchCommand({ type: 'add-rule', rule });
+      setSearch('');
+      setView('rules');
+      setSelectedId(rule.id);
+      notify(t('createdRule'));
     });
-    setDraftDirty(false);
-    setSelectedId(rules[0]?.id ?? null);
-    notify(
-      result.errors.length
-        ? t('importPartial', { count: rules.length, failed: result.errors.length })
-        : t('importComplete', { count: rules.length }),
-    );
-  };
 
-  const exportRules = (): void => {
-    downloadText(
-      `neofetchspy-rules-${new Date().toISOString().slice(0, 10)}.json`,
-      createRulesExport(storedState.rules),
-    );
-    notify(t('exportComplete'));
-  };
+  const duplicateRule = () =>
+    attempt(async () => {
+      if (!draft) return;
+      const copy = {
+        ...structuredClone(draft),
+        id: createRule().id,
+        name: `${draft.name} · ${t('duplicate')}`,
+      };
+      await dispatchCommand({ type: 'add-rule', rule: copy, afterId: draft.id });
+      setDraftDirty(false);
+      setSearch('');
+      setSelectedId(copy.id);
+      notify(t('copiedRule'));
+    });
 
-  const updateGlobals = async (patch: Pick<AppState, 'enabled' | 'debug'>): Promise<void> => {
-    const current = await loadAppState();
-    const now = Date.now();
-    await saveAppState({ ...current, ...patch, settingsUpdatedAt: now, updatedAt: now });
-    notify(t('globalUpdated'));
-  };
+  const deleteRule = () =>
+    attempt(async () => {
+      if (!draft || !window.confirm(t('confirmDelete', { name: draft.name }))) return;
+      const index = storedState.rules.findIndex((rule) => rule.id === draft.id);
+      const next = await dispatchCommand({
+        type: 'delete-rule',
+        id: draft.id,
+        expectedUpdatedAt: draftUpdatedAt.current ?? draft.updatedAt,
+      });
+      setDraftDirty(false);
+      setSelectedId(next.rules[Math.min(index, next.rules.length - 1)]?.id ?? null);
+      notify(t('deletedRule'));
+    });
 
-  const savePresets = async (presets: Record<string, string>): Promise<void> => {
-    const current = await loadAppState();
-    const now = Date.now();
-    await saveAppState({ ...current, presets, presetsUpdatedAt: now, updatedAt: now });
+  const moveRule = (id: string, offset: -1 | 1) =>
+    attempt(async () => {
+      await dispatchCommand({ type: 'move-rule', id, offset });
+    });
+
+  const toggleRule = (id: string, enabled: boolean) =>
+    attempt(async () => {
+      const next = await dispatchCommand({ type: 'toggle-rule', id, enabled });
+      const saved = next.rules.find((rule) => rule.id === id);
+      if (
+        draft?.id === id &&
+        saved &&
+        storedState.rules.find((rule) => rule.id === id)?.updatedAt === draftUpdatedAt.current
+      ) {
+        setDraft((current) => (current ? { ...current, enabled } : current));
+        draftUpdatedAt.current = saved.updatedAt;
+      }
+    });
+
+  const importRules = (file: File) =>
+    attempt(async () => {
+      if (!confirmDraftNavigation()) return;
+      const result = parseRulesImport(await file.text());
+      if (result.rules.length === 0) return notify(result.errors.join('; '), true);
+      const next = await dispatchCommand({ type: 'import-rules', rules: result.rules });
+      setDraftDirty(false);
+      setView('rules');
+      setSearch('');
+      setSelectedId(next.rules[next.rules.length - result.rules.length]?.id ?? null);
+      notify(
+        result.errors.length
+          ? t('importPartial', { count: result.rules.length, failed: result.errors.length })
+          : t('importComplete', { count: result.rules.length }),
+      );
+    });
+
+  const exportRules = () =>
+    attempt(async () => {
+      const current = await loadAppState();
+      downloadText(
+        `roxy-chant-rules-${new Date().toISOString().slice(0, 10)}.json`,
+        createRulesExport(current.rules),
+      );
+      notify(t('exportComplete'));
+    });
+
+  const updateGlobals = (patch: Partial<Pick<AppState, 'enabled' | 'debug'>>) =>
+    attempt(async () => {
+      await dispatchCommand({ type: 'globals', patch });
+      notify(t('globalUpdated'));
+    });
+
+  const savePresets = async (
+    presets: Record<string, string>,
+    expectedUpdatedAt: number,
+  ): Promise<void> => {
+    await dispatchCommand({ type: 'presets', presets, expectedUpdatedAt });
     notify(t('saved'));
+  };
+
+  const reloadDraft = () => {
+    if (!confirmDraftNavigation()) return;
+    const current = storedState.rules.find((rule) => rule.id === selectedId) ?? null;
+    setDraft(current ? structuredClone(current) : null);
+    draftUpdatedAt.current = current?.updatedAt ?? null;
   };
 
   const selectedIndex = storedState.rules.findIndex((rule) => rule.id === selectedId);
@@ -288,7 +282,7 @@ export function OptionsApp(): JSX.Element {
           <Switch
             checked={storedState.enabled}
             label={t('globalEnabled')}
-            onChange={(enabled) => void updateGlobals({ enabled, debug: storedState.debug })}
+            onChange={(enabled) => void updateGlobals({ enabled })}
           />
         </header>
         <div class="nfs-sidebar-actions">
@@ -319,21 +313,26 @@ export function OptionsApp(): JSX.Element {
           aria-current={view === 'settings' ? 'page' : undefined}
           onClick={showSettings}
         >
-          <span>⚙</span>
+          <span aria-hidden="true">⚙</span>
           {t('settings')}
         </button>
         <div class="nfs-rule-search">
-          <span>⌕</span>
+          <span aria-hidden="true">⌕</span>
           <input
             value={search}
             placeholder={t('searchRules')}
             onInput={(event) => setSearch(event.currentTarget.value)}
           />
         </div>
+        <div class="rc-list-caption">
+          <span>{t('workspace')}</span>
+          <span>{t('ruleOrder')}</span>
+        </div>
         <div class="nfs-rule-list">
           {filteredRules.length === 0 && <div class="nfs-empty-list">{t('noRules')}</div>}
           {filteredRules.map((rule) => (
             <div
+              key={rule.id}
               class={`nfs-rule-item ${view === 'rules' && rule.id === selectedId ? 'is-active' : ''}`}
             >
               <button
@@ -360,7 +359,7 @@ export function OptionsApp(): JSX.Element {
         </div>
         <footer>
           <span>v1.0.0</span>
-          <span>WXT · MV3</span>
+          <span>Roxy edition · 01</span>
         </footer>
       </aside>
 
@@ -379,9 +378,22 @@ export function OptionsApp(): JSX.Element {
           />
         ) : draft ? (
           <RuleEditor
+            key={draft.id}
             rule={draft}
+            presets={storedState.presets}
+            conflict={
+              draftDirty &&
+              storedState.rules.find((rule) => rule.id === draft.id)?.updatedAt !==
+                draftUpdatedAt.current
+            }
+            onReload={reloadDraft}
+            onDirty={() => {
+              editRevision.current += 1;
+              setDraftDirty(true);
+            }}
             dirty={draftDirty}
             onChange={(rule) => {
+              editRevision.current += 1;
               setDraft(rule);
               setDraftDirty(true);
             }}
@@ -396,7 +408,9 @@ export function OptionsApp(): JSX.Element {
         ) : (
           <div class="nfs-empty-pane">
             <BrandMark />
+            <span class="rc-empty-eyebrow">ROXY CHANT / RESPONSE EDITOR</span>
             <h1>{t('selectRule')}</h1>
+            <p>{t('emptyHint')}</p>
             <Button variant="primary" onClick={() => void addRule()}>
               {t('newRule')}
             </Button>
@@ -404,7 +418,14 @@ export function OptionsApp(): JSX.Element {
         )}
       </main>
 
-      {toast && <div class={`nfs-toast ${toast.error ? 'is-error' : ''}`}>{toast.message}</div>}
+      {toast && (
+        <div
+          role={toast.error ? 'alert' : 'status'}
+          class={`nfs-toast ${toast.error ? 'is-error' : ''}`}
+        >
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 }
@@ -415,5 +436,5 @@ function downloadText(filename: string, text: string): void {
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }

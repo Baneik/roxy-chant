@@ -3,6 +3,21 @@ import { hashAppState, mergeAppStates } from '../src/domain/merge';
 import { createDefaultState, createRule } from '../src/domain/schema';
 
 describe('state merge', () => {
+  it('migrates presets and preferences into an untouched installation', () => {
+    const remote = {
+      ...createDefaultState(100),
+      enabled: false,
+      debug: true,
+      presets: { greeting: '洛琪希' },
+      rules: [createRule(100)],
+    };
+    const merged = mergeAppStates(createDefaultState(), remote).state;
+    expect(merged.presets).toEqual(remote.presets);
+    expect(merged.enabled).toBe(false);
+    expect(merged.debug).toBe(true);
+    expect(merged.rules).toEqual(remote.rules);
+  });
+
   it('keeps the newest version of each rule in both directions', () => {
     const base = createRule(10);
     base.id = 'shared';

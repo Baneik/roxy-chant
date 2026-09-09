@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import type { WebDavAction, WebDavSyncResult } from '../domain/webdav';
 
 export interface WebDavActionMessage {

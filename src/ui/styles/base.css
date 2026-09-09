@@ -1,19 +1,23 @@
 :root {
-  color: #18212f;
-  background: #f3f5f8;
-  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #253549;
+  background: #f4f5f3;
+  font-family: "Bahnschrift", "Microsoft YaHei UI", "Yu Gothic UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  --gold: #a98b56;
+  --accent-soft: #e9f0f7;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --ink: #18212f;
-  --muted: #697386;
-  --line: #dfe4eb;
-  --soft-line: #eaedf2;
+  --ink: #253549;
+  --muted: #67768a;
+  --line: #d8e0e6;
+  --soft-line: #e9edf0;
   --panel: #ffffff;
-  --canvas: #f3f5f8;
-  --accent: #ff5a3d;
-  --accent-dark: #df3e25;
-  --blue: #3974f6;
-  --green: #1caa72;
+  --canvas: #f4f5f3;
+  --accent: #486d99;
+  --accent-dark: #355579;
+  --blue: #527ea9;
+  --green: #3d827b;
   --danger: #d64242;
   --shadow: 0 18px 50px rgba(24, 33, 47, 0.08);
 }
@@ -92,8 +96,8 @@ button:disabled {
   height: 42px;
   place-items: center;
   border-radius: 13px;
-  background: var(--accent);
-  box-shadow: 0 10px 24px rgba(255, 90, 61, 0.28);
+  background: transparent;
+  box-shadow: none;
   color: #fff;
   font-weight: 900;
   font-size: 20px;
@@ -126,7 +130,7 @@ button:disabled {
 .nfs-button.is-primary {
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 8px 18px rgba(255, 90, 61, 0.2);
+  box-shadow: 0 8px 18px rgba(57, 83, 119, 0.13);
 }
 .nfs-button.is-primary:hover {
   background: var(--accent-dark);
@@ -185,10 +189,14 @@ button:disabled {
 }
 .nfs-switch input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
 }
 .nfs-switch-track {
   display: inline-flex;
@@ -254,4 +262,56 @@ button:disabled {
   display: grid;
   place-items: center;
   color: var(--muted);
+}
+
+/* A small, local vector carries the theme; no downloaded fonts or artwork. */
+.nfs-brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+:root[data-theme="plain"] {
+  --accent: #426886;
+  --accent-dark: #2f4d65;
+  --canvas: #f4f6f8;
+  --gold: #67768a;
+}
+[data-theme="plain"] .nfs-brand-mark img {
+  display: none;
+}
+[data-theme="plain"] .nfs-brand-mark::after {
+  content: "R";
+  color: var(--accent);
+  font-size: 30px;
+  font-family: Georgia, serif;
+}
+.rc-error-screen {
+  padding: 32px;
+  max-width: 600px;
+  margin: 10vh auto;
+  text-align: center;
+}
+.rc-error-screen p {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: Respect reduced motion above component-specific transitions. */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: Respect reduced motion above component-specific transitions. */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: Respect reduced motion above component-specific scrolling. */
+    scroll-behavior: auto !important;
+  }
 }

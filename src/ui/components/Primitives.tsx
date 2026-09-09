@@ -1,4 +1,5 @@
-import type { ComponentChildren, JSX } from 'preact';
+import { type ComponentChildren, cloneElement, isValidElement, type JSX } from 'preact';
+import { useId } from 'preact/hooks';
 
 export function Button({
   children,
@@ -10,7 +11,7 @@ export function Button({
   icon?: string;
 }): JSX.Element {
   return (
-    <button {...props} class={`nfs-button is-${variant} ${props.class ?? ''}`}>
+    <button type="button" {...props} class={`nfs-button is-${variant} ${props.class ?? ''}`}>
       {icon && (
         <span aria-hidden="true" class="nfs-button-icon">
           {icon}
@@ -31,6 +32,7 @@ export function IconButton({
 }): JSX.Element {
   return (
     <button
+      type="button"
       {...props}
       class={`nfs-icon-button ${props.class ?? ''}`}
       aria-label={label}
@@ -76,12 +78,21 @@ export function Field({
   className?: string;
   children: ComponentChildren;
 }): JSX.Element {
+  const id = useId();
   return (
-    <fieldset class={`nfs-field ${className}`}>
-      <legend class="nfs-field-label">{label}</legend>
-      {children}
-      {hint && <span class="nfs-field-hint">{hint}</span>}
-    </fieldset>
+    <div class={`nfs-field ${className}`}>
+      <label htmlFor={id} class="nfs-field-label">
+        {label}
+      </label>
+      {isValidElement(children)
+        ? cloneElement(children, { id, 'aria-describedby': hint ? `${id}-hint` : undefined })
+        : children}
+      {hint && (
+        <span id={`${id}-hint`} class="nfs-field-hint">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -113,7 +124,7 @@ export function Section({
 export function BrandMark(): JSX.Element {
   return (
     <span class="nfs-brand-mark" aria-hidden="true">
-      <span>N</span>
+      <img src="/roxy-mark.svg" alt="" width="44" height="44" />
     </span>
   );
 }

@@ -1,20 +1,27 @@
 import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { loadAppState, saveAppState } from '../../infrastructure/app-storage';
+import { dispatchCommand } from '../../infrastructure/state-client';
 import { BrandMark, Button, Switch } from '../components/Primitives';
 import { useStoredState } from '../hooks';
 import { useI18n } from '../i18n';
+import { useTheme } from '../theme';
 
 export function PopupApp(): JSX.Element {
+  useTheme();
   const state = useStoredState();
+  const [error, setError] = useState('');
   const { t } = useI18n();
   if (!state) return <div class="nfs-loading">{t('loading')}</div>;
   const active = state.rules.filter((rule) => rule.enabled);
 
   const toggleGlobal = async (enabled: boolean): Promise<void> => {
-    const current = await loadAppState();
-    const now = Date.now();
-    await saveAppState({ ...current, enabled, settingsUpdatedAt: now, updatedAt: now });
+    try {
+      await dispatchCommand({ type: 'globals', patch: { enabled } });
+      setError('');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t('operationFailed'));
+    }
   };
 
   return (
@@ -40,6 +47,11 @@ export function PopupApp(): JSX.Element {
           onChange={(enabled) => void toggleGlobal(enabled)}
         />
       </section>
+      {error && (
+        <p class="nfs-field-error" role="alert">
+          {error}
+        </p>
+      )}
       <section class="nfs-popup-rules">
         <header>
           <h2>{t('rules')}</h2>

@@ -1,14 +1,19 @@
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Action, HttpMethod, ResponseType, Rule } from '../../domain/schema';
 import { formatPageHosts, parsePageHosts } from '../../domain/scope';
 import { ActionEditor, defaultAction } from '../components/ActionEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { Button, Field, Section, Switch } from '../components/Primitives';
 import type { Translator } from '../i18n';
+import { RulePreview } from './RulePreview';
 
 export function RuleEditor({
   rule,
+  presets,
+  conflict,
+  onReload,
+  onDirty,
   dirty,
   onChange,
   onSave,
@@ -20,6 +25,10 @@ export function RuleEditor({
   t,
 }: {
   rule: Rule;
+  presets: Record<string, string>;
+  conflict: boolean;
+  onReload: () => void;
+  onDirty: () => void;
   dirty: boolean;
   onChange: (rule: Rule) => void;
   onSave: () => void;
@@ -30,11 +39,26 @@ export function RuleEditor({
   canMoveDown: boolean;
   t: Translator;
 }): JSX.Element {
+  const form = useRef<HTMLFormElement>(null);
+  const actionKeys = useRef(rule.actions.map(() => crypto.randomUUID()));
+  while (actionKeys.current.length < rule.actions.length)
+    actionKeys.current.push(crypto.randomUUID());
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        form.current?.requestSubmit();
+      }
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
   const [pageHostsText, setPageHostsText] = useState(() => formatPageHosts(rule.scope?.pageHosts));
 
-  useEffect(() => {
-    setPageHostsText(formatPageHosts(rule.scope?.pageHosts));
-  }, [rule.id]);
+  useLayoutEffect(() => {
+    const incoming = formatPageHosts(rule.scope?.pageHosts);
+    if (incoming !== formatPageHosts(parsePageHosts(pageHostsText))) setPageHostsText(incoming);
+  }, [rule.scope?.pageHosts]);
 
   const changeAction = (index: number, action: Action): void => {
     const actions = [...rule.actions];
@@ -43,7 +67,15 @@ export function RuleEditor({
   };
 
   return (
-    <div class="nfs-editor">
+    <form
+      ref={form}
+      class="nfs-editor"
+      onInput={onDirty}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
       <header class="nfs-editor-header">
         <div>
           <div class="nfs-editor-status-line">
@@ -60,17 +92,29 @@ export function RuleEditor({
           <Button variant="ghost" disabled={!canMoveDown} onClick={() => onMoveRule(1)}>
             ↓ {t('moveDown')}
           </Button>
-          <Button variant="secondary" onClick={onDuplicate}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (form.current?.reportValidity()) onDuplicate();
+            }}
+          >
             {t('duplicate')}
           </Button>
           <Button variant="danger" onClick={onDelete}>
             {t('delete')}
           </Button>
-          <Button variant="primary" onClick={onSave}>
+          <Button variant="primary" type="submit" title="Ctrl / ⌘ + S">
             {t('save')}
           </Button>
         </div>
       </header>
+
+      {conflict && (
+        <div class="rc-conflict" role="alert">
+          <p>{t('conflictHint')}</p>
+          <Button onClick={onReload}>{t('reloadDraft')}</Button>
+        </div>
+      )}
 
       <Section title={t('basics')}>
         <div class="nfs-form-grid">
@@ -217,7 +261,7 @@ export function RuleEditor({
         <div class="nfs-action-list">
           {rule.actions.map((action, index) => (
             <ActionEditor
-              key={`${rule.id}-${index}`}
+              key={actionKeys.current[index]}
               action={action}
               index={index}
               count={rule.actions.length}
@@ -232,20 +276,30 @@ export function RuleEditor({
                 if (!current || !other) return;
                 actions[index] = other;
                 actions[target] = current;
+                const keys = actionKeys.current;
+                const key = keys[index];
+                const otherKey = keys[target];
+                if (key && otherKey) {
+                  keys[index] = otherKey;
+                  keys[target] = key;
+                }
                 onChange({ ...rule, actions });
               }}
-              onRemove={() =>
+              onRemove={() => {
+                actionKeys.current.splice(index, 1);
                 onChange({
                   ...rule,
                   actions: rule.actions.filter((_, actionIndex) => actionIndex !== index),
-                })
-              }
+                });
+              }}
             />
           ))}
         </div>
       </Section>
 
+      <RulePreview rule={rule} presets={presets} t={t} />
+
       <div class="nfs-security-note">{t('securityNote')}</div>
-    </div>
+    </form>
   );
 }

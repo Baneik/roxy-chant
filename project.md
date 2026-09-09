@@ -1,31 +1,35 @@
-# NeoFetchSpy
+# Roxy Chant
 
-NeoFetchSpy is a Manifest V3 browser extension that matches page `fetch` requests and rewrites
-JSON or text responses with ordered, user-defined rules.
+## 项目概览
 
-## Architecture
+以 NeoFetchSpy v1（6428cca）为行为参照的 Manifest V3 fetch 响应编辑器。
+保留规则匹配、JSONPath/文本操作、预设、导入导出、三语界面和 WebDAV 同步，加入克制且可关闭的洛琪希主题。
 
-- `src/domain`: validated configuration, request matching, response transformations, and merge logic.
-- `src/infrastructure`: browser storage, WebDAV transport, and extension messaging.
-- `entrypoints`: WXT-managed background, content scripts, popup, and options UI.
-- `src/ui`: reusable Preact components, state hooks, localization, and styles.
-- `tests`: behavior-focused unit and integration tests.
+## 架构边界
 
-The page hook runs in the MAIN world. A minimal isolated-world bridge filters rules for the current
-page host and publishes only executable runtime data. UI-only metadata and WebDAV credentials never
-enter the page world.
+- domain：纯配置模型、命令归约器、匹配与变换、确定性合并。model/runtime-validation 不依赖 Zod。
+- infrastructure：后台唯一写仓库、可恢复任务队列、浏览器消息、WebDAV 网络与同步、fetch 生命周期。
+- MAIN world：立即发出原始网络请求，等待初始配置后选规则，进行响应变换；不使用浏览器存储 API。
+- ISOLATED world：加载并校验配置、筛选当前页面规则、解析预设、去重发布；不把凭据或编辑元信息送入页面。
+- UI：Preact 组件与本地草稿，通过命令写入；版本冲突保留草稿，用户可重新载入或复制。
 
-## Development Plan
+## 兼容约定
 
-- [x] Replace the hand-built Vite/esbuild pipeline with WXT.
-- [x] Define the versioned configuration schema and pure rule engine.
-- [x] Implement the MAIN-world fetch interceptor and isolated storage bridge.
-- [x] Implement conflict-aware WebDAV synchronization.
-- [x] Build the popup and full rule editor with Preact.
-- [x] Verify types, tests, production builds, and browser layouts.
+1. neofetchspy-rules / neofetchspy-state / neofetchspy-webdav-config 是保留的 v1 数据协议名，不随产品品牌重命名。
+2. 第一条已启用的匹配规则生效；操作顺序、通配符、过滤条件和预设的字符串语义应以行为测试为约束。
+3. 旧版浏览器本地存储与新扩展隔离；使用文件或 WebDAV 迁移，不进行跨扩展读取。
+4. 所有配置写入和远端合并必须经过后台仓库；网页桥接不是针对恶意网页的认证机制。
+5. 不在仓库保存真实规则、网络响应、WebDAV 凭据或运行报告；.tmp 与 .artifacts 用于本地验证。
 
-## Current Status
+## 当前状态（1.0.0）
 
-Version 1.0.0 is feature-complete. The production extension has been verified in a real headless
-Chromium context, including a request issued by an inline page script at document startup. Legacy
-configuration migration is intentionally out of scope.
+- [x] 保留全部已识别的旧版核心功能及数据协议。
+- [x] 后台命令、编辑冲突检查、最新状态合并与失败恢复。
+- [x] 请求启动优化、首条匹配短路、线性数组变换与页面依赖拆分。
+- [x] 洛琪希轻主题、三语编辑界面、本地预览、无效输入阻止保存。
+- [x] 原有回归与新增并发/生命周期测试。
+- [x] Chromium 无头静音的真实扩展、iframe、编辑操作和本地 WebDAV 集成验证。
+- [x] Chromium 与 Firefox MV3 构建。
+
+Firefox 已完成构建校验，尚未在本次环境运行 Firefox 扩展端到端测试。
+公开商店上架、签名及用户实际 WebDAV 服务验证属于后续发行工作。

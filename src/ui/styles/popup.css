@@ -5,7 +5,7 @@ body,
 }
 body {
   width: 366px;
-  background: #f4f6f9;
+  background: var(--canvas);
 }
 .nfs-popup {
   padding: 17px;
@@ -142,4 +142,25 @@ body {
   width: 100%;
   justify-content: space-between;
   padding-inline: 15px;
+}
+
+.nfs-popup-header h1 {
+  font-family: Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+.nfs-popup-header .nfs-brand-mark {
+  width: 48px;
+  height: 48px;
+}
+.nfs-popup-status {
+  border-top: 2px solid var(--gold);
+  box-shadow: none;
+}
+.nfs-popup-status.is-on .nfs-live-dot,
+.nfs-popup-rule-dot {
+  background: var(--green);
+}
+.nfs-popup .nfs-loading {
+  min-height: 180px;
 }

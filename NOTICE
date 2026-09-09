@@ -1,0 +1,12 @@
+Roxy Chant 1.0.0
+
+Derived from NeoFetchSpy, reference revision 6428cca73b34b0b6ed31cab599f5ded56e8d12be.
+The original work is licensed under GPL-3.0-only; its LICENSE is retained.
+
+Modified on 2026-09-10: state command ownership and conflict handling, fetch and
+transformation performance, WebDAV lifecycle, editor components and validation,
+localization, product identity, artwork, tests, and build configuration.
+Unmodified source and behavior are retained where reuse preserves compatibility.
+
+The project-owned SVG illustration is inspired by Roxy Migurdia from Mushoku Tensei.
+Roxy Chant is an unofficial themed developer tool.

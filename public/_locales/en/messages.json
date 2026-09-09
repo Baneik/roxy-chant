@@ -1,7 +1,11 @@
 {
-  "extensionName": { "message": "NeoFetchSpy" },
-  "extensionDescription": {
-    "message": "Inspect and rewrite fetch responses with precise local rules."
+  "extensionName": {
+    "message": "Roxy Chant"
   },
-  "actionTitle": { "message": "NeoFetchSpy" }
+  "extensionDescription": {
+    "message": "A Roxy-inspired fetch response editor. Match requests, transform JSON and text, and sync rules with WebDAV."
+  },
+  "actionTitle": {
+    "message": "Roxy Chant"
+  }
 }

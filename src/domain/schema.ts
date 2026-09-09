@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { normalizeHostPattern } from './scope';
 
 export const APP_SCHEMA_VERSION = 1 as const;
+// Retain the v1 wire identifier so existing exported files round-trip unchanged.
 export const RULES_EXPORT_FORMAT = 'neofetchspy-rules' as const;
 
 export { filterOperators, httpMethods, responseKinds } from './model';
@@ -114,7 +115,8 @@ export interface ImportResult {
   errors: string[];
 }
 
-export function createDefaultState(now = Date.now()): AppState {
+// An untouched installation is not a newer edit than an existing remote config.
+export function createDefaultState(now = 0): AppState {
   return {
     schemaVersion: APP_SCHEMA_VERSION,
     enabled: true,

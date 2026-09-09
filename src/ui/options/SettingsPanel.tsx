@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AppState } from '../../domain/schema';
 import {
   decodeQuickConfig,
@@ -8,10 +8,11 @@ import {
   type WebDavConfig,
 } from '../../domain/webdav';
 import { requestWebDavAction } from '../../infrastructure/runtime-messages';
-import { saveWebDavConfig } from '../../infrastructure/webdav-storage';
+import { saveWebDavPreferences } from '../../infrastructure/state-client';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { Button, Field, Section, Switch } from '../components/Primitives';
 import type { Language, Translator } from '../i18n';
+import { useTheme } from '../theme';
 
 export function SettingsPanel({
   state,
@@ -28,12 +29,17 @@ export function SettingsPanel({
   config: WebDavConfig;
   language: Language;
   setLanguage: (language: Language) => Promise<void>;
-  onUpdateGlobals: (patch: Pick<AppState, 'enabled' | 'debug'>) => Promise<void>;
-  onSavePresets: (presets: Record<string, string>) => Promise<void>;
+  onUpdateGlobals: (patch: Partial<Pick<AppState, 'enabled' | 'debug'>>) => Promise<void>;
+  onSavePresets: (presets: Record<string, string>, expectedUpdatedAt: number) => Promise<void>;
   notify: (message: string, error?: boolean) => void;
   onDirtyChange: (dirty: boolean) => void;
   t: Translator;
 }): JSX.Element {
+  const { themed, setThemed } = useTheme();
+  const form = useRef<HTMLFormElement>(null);
+  const presetsRevision = useRef(state.presetsUpdatedAt);
+  const webDavRevision = useRef(0);
+  const presetEdits = useRef(0);
   const [presets, setPresets] = useState(state.presets);
   const [draft, setDraft] = useState(config);
   const [quickConfig, setQuickConfig] = useState('');
@@ -42,25 +48,30 @@ export function SettingsPanel({
   const [webDavDirty, setWebDavDirty] = useState(false);
   const dirty = presetsDirty || webDavDirty;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (presetsDirty) return;
     setPresets(state.presets);
-  }, [state.presets, presetsDirty]);
-  useEffect(() => {
+    presetsRevision.current = state.presetsUpdatedAt;
+  }, [state.presets, state.presetsUpdatedAt, presetsDirty]);
+  useLayoutEffect(() => {
     if (webDavDirty) return;
     setDraft(config);
   }, [config, webDavDirty]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   const updateDraft = (patch: Partial<WebDavConfig>): void => {
+    webDavRevision.current += 1;
     setDraft((current) => ({ ...current, ...patch }));
     setWebDavDirty(true);
   };
 
   const saveConfig = async (): Promise<WebDavConfig> => {
-    const saved = await saveWebDavConfig(draft);
-    setDraft(saved);
-    setWebDavDirty(false);
+    const revision = webDavRevision.current;
+    const saved = await saveWebDavPreferences(draft);
+    if (revision === webDavRevision.current) {
+      setDraft(saved);
+      setWebDavDirty(false);
+    }
     notify(t('saved'));
     return saved;
   };
@@ -69,19 +80,29 @@ export function SettingsPanel({
     if (action === 'upload' && !window.confirm(t('confirmUpload'))) return;
     if (action === 'pull' && !window.confirm(t('confirmPull'))) return;
     setWorking(true);
-    await saveWebDavConfig(draft);
-    setWebDavDirty(false);
-    const result = await requestWebDavAction(action);
-    notify(result.message, !result.ok);
-    setWorking(false);
+    try {
+      const revision = webDavRevision.current;
+      await saveWebDavPreferences(draft);
+      if (revision === webDavRevision.current) setWebDavDirty(false);
+      const result = await requestWebDavAction(action);
+      notify(result.message, !result.ok);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : t('operationFailed'), true);
+    } finally {
+      setWorking(false);
+    }
   };
 
   return (
-    <div class="nfs-editor nfs-settings-editor">
+    <form
+      ref={form}
+      class="nfs-editor nfs-settings-editor"
+      onSubmit={(event) => event.preventDefault()}
+    >
       <header class="nfs-editor-header">
         <div>
           <div class="nfs-editor-status-line">
-            <span class="nfs-editor-eyebrow">NeoFetchSpy</span>
+            <span class="nfs-editor-eyebrow">Roxy Chant</span>
             {dirty && <span class="nfs-unsaved-badge">{t('unsavedChanges')}</span>}
           </div>
           <h1>{t('settings')}</h1>
@@ -91,6 +112,19 @@ export function SettingsPanel({
 
       <Section title={t('preferences')}>
         <div class="nfs-settings-stack nfs-preferences-stack">
+          <div class="nfs-inline-setting rc-theme-setting">
+            <div>
+              <strong>{t('roxyTheme')}</strong>
+              <span>{t('roxyThemeHint')}</span>
+            </div>
+            <Switch
+              checked={themed}
+              label={t('roxyTheme')}
+              onChange={(value) =>
+                void setThemed(value).catch((error: unknown) => notify(String(error), true))
+              }
+            />
+          </div>
           <div class="nfs-inline-setting">
             <div>
               <strong>{t('globalEnabled')}</strong>
@@ -99,24 +133,28 @@ export function SettingsPanel({
             <Switch
               checked={state.enabled}
               label={t('globalEnabled')}
-              onChange={(enabled) => void onUpdateGlobals({ enabled, debug: state.debug })}
+              onChange={(enabled) => void onUpdateGlobals({ enabled })}
             />
           </div>
           <div class="nfs-inline-setting">
             <div>
               <strong>{t('debugLogs')}</strong>
-              <span>console.debug('[NeoFetchSpy]')</span>
+              <span>console.debug('[Roxy Chant]')</span>
             </div>
             <Switch
               checked={state.debug}
               label={t('debugLogs')}
-              onChange={(debug) => void onUpdateGlobals({ enabled: state.enabled, debug })}
+              onChange={(debug) => void onUpdateGlobals({ debug })}
             />
           </div>
           <Field label={t('language')}>
             <select
               value={language}
-              onChange={(event) => void setLanguage(event.currentTarget.value as Language)}
+              onChange={(event) =>
+                void setLanguage(event.currentTarget.value as Language).catch((error: unknown) =>
+                  notify(error instanceof Error ? error.message : t('operationFailed'), true),
+                )
+              }
             >
               <option value="auto">{t('browserLanguage')}</option>
               <option value="en">{t('english')}</option>
@@ -133,11 +171,17 @@ export function SettingsPanel({
         actions={
           <Button
             variant="primary"
-            onClick={() =>
-              void onSavePresets(presets).then(() => {
-                setPresetsDirty(false);
-              })
-            }
+            onClick={() => {
+              if (!form.current?.reportValidity()) return;
+              const revision = presetEdits.current;
+              void onSavePresets(presets, presetsRevision.current)
+                .then(() => {
+                  if (revision === presetEdits.current) setPresetsDirty(false);
+                })
+                .catch((error: unknown) =>
+                  notify(error instanceof Error ? error.message : t('operationFailed'), true),
+                );
+            }}
           >
             {t('savePresets')}
           </Button>
@@ -146,6 +190,7 @@ export function SettingsPanel({
         <KeyValueEditor
           value={presets}
           onChange={(next) => {
+            presetEdits.current += 1;
             setPresets(next ?? {});
             setPresetsDirty(true);
           }}
@@ -223,6 +268,7 @@ export function SettingsPanel({
               onClick={() => {
                 const parsed = decodeQuickConfig(quickConfig, draft);
                 if (!parsed) return notify(t('invalidJson'), true);
+                webDavRevision.current += 1;
                 setDraft(parsed);
                 setWebDavDirty(true);
                 notify(t('quickConfigApplied'));
@@ -230,7 +276,15 @@ export function SettingsPanel({
             >
               {t('applyConfig')}
             </Button>
-            <Button variant="primary" onClick={() => void saveConfig()}>
+            <Button
+              variant="primary"
+              disabled={working}
+              onClick={() =>
+                void saveConfig().catch((error: unknown) =>
+                  notify(error instanceof Error ? error.message : t('operationFailed'), true),
+                )
+              }
+            >
               {t('saveWebDav')}
             </Button>
           </div>
@@ -266,6 +320,6 @@ export function SettingsPanel({
           </div>
         </div>
       </Section>
-    </div>
+    </form>
   );
 }

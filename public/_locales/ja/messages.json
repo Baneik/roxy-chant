@@ -1,5 +1,11 @@
 {
-  "extensionName": { "message": "NeoFetchSpy" },
-  "extensionDescription": { "message": "ローカルルールで fetch レスポンスを検査・書き換えます。" },
-  "actionTitle": { "message": "NeoFetchSpy" }
+  "extensionName": {
+    "message": "Roxy Chant"
+  },
+  "extensionDescription": {
+    "message": "ロキシーをモチーフにした軽量な fetch レスポンスエディター。JSON・テキスト変換と WebDAV 同期に対応。"
+  },
+  "actionTitle": {
+    "message": "Roxy Chant"
+  }
 }
