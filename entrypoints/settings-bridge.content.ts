@@ -16,17 +16,26 @@ export default defineContentScript({
   main() {
     let instanceId: string | null = null;
     let latestStatePromise = loadAppState();
+    let revision = 0;
+    let lastPayload = '';
 
     const postSettings = async (): Promise<void> => {
       if (!instanceId) return;
-      const state = await latestStatePromise;
+      const currentRevision = ++revision;
+      const currentInstance = instanceId;
+      const state = await latestStatePromise.catch(() => null);
+      if (!state || currentRevision !== revision || currentInstance !== instanceId) return;
+      const settings = createPageRuntimeSettings(state, window.location.hostname);
+      const payload = JSON.stringify({ instanceId, settings });
+      if (payload === lastPayload) return;
+      lastPayload = payload;
       window.postMessage(
         {
           channel: PAGE_CHANNEL,
           source: 'bridge',
           type: 'settings',
           instanceId,
-          settings: createPageRuntimeSettings(state, window.location.hostname),
+          settings,
         } satisfies PageSettingsMessage,
         targetOrigin(),
       );

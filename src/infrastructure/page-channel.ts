@@ -1,7 +1,7 @@
-import { isPageRuntimeSettings } from '../domain/runtime';
+import { isPageRuntimeSettings } from '../domain/runtime-validation';
 import type { PageRuntimeSettings } from '../domain/schema';
 
-export const PAGE_CHANNEL = 'neofetchspy:page:v1';
+export const PAGE_CHANNEL = 'roxy-chant:page:v1';
 
 export interface PageReadyMessage {
   channel: typeof PAGE_CHANNEL;

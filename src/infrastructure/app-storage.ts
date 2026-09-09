@@ -1,25 +1,30 @@
 import { storage } from 'wxt/utils/storage';
 import { type AppState, appStateSchema, createDefaultState, parseAppState } from '../domain/schema';
+import { StateRepository } from './state-repository';
 
-export const APP_STATE_STORAGE_KEY = 'local:neofetchspy:state' as const;
+export const APP_STATE_STORAGE_KEY = 'local:roxy-chant:state' as const;
 
 const appStateItem = storage.defineItem<unknown>(APP_STATE_STORAGE_KEY, {
-  fallback: createDefaultState(),
+  fallback: null,
 });
 
-let updateQueue: Promise<void> = Promise.resolve();
+const repository = new StateRepository(loadAppState, saveAppState);
 
 export async function ensureAppState(): Promise<AppState> {
   const raw = await appStateItem.getValue();
   const parsed = appStateSchema.safeParse(raw);
   if (parsed.success) return parseAppState(parsed.data);
+  if (raw !== null && raw !== undefined)
+    throw new Error('Saved configuration is invalid. The original data has been preserved.');
   const state = createDefaultState();
   await appStateItem.setValue(state);
   return state;
 }
 
 export async function loadAppState(): Promise<AppState> {
-  return parseAppState(await appStateItem.getValue());
+  const raw = await appStateItem.getValue();
+  if (raw == null) return createDefaultState();
+  return parseAppState(appStateSchema.parse(raw));
 }
 
 export async function saveAppState(state: AppState): Promise<void> {
@@ -27,15 +32,7 @@ export async function saveAppState(state: AppState): Promise<void> {
 }
 
 export async function updateAppState(updater: (current: AppState) => AppState): Promise<AppState> {
-  let result: AppState | undefined;
-  updateQueue = updateQueue.then(async () => {
-    const current = await loadAppState();
-    result = appStateSchema.parse(updater(current));
-    await appStateItem.setValue(result);
-  });
-  await updateQueue;
-  if (!result) throw new Error('App state update did not produce a result.');
-  return result;
+  return repository.update(updater);
 }
 
 export function watchAppState(listener: (state: AppState) => void): () => void {

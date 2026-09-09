@@ -73,13 +73,16 @@ export class WebDavClient {
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });
     ensureSuccess(put, 'WebDAV test upload failed');
-    const get = await this.request(testConfig, remoteUrl(testConfig), { method: 'GET' });
-    ensureSuccess(get, 'WebDAV test download failed');
-    if ((await get.text()) !== content)
-      throw new Error('The WebDAV test file was corrupted in transit.');
-    await this.request(testConfig, remoteUrl(testConfig), { method: 'DELETE' }).catch(
-      () => undefined,
-    );
+    try {
+      const get = await this.request(testConfig, remoteUrl(testConfig), { method: 'GET' });
+      ensureSuccess(get, 'WebDAV test download failed');
+      if ((await get.text()) !== content)
+        throw new Error('The WebDAV test file was corrupted in transit.');
+    } finally {
+      await this.request(testConfig, remoteUrl(testConfig), { method: 'DELETE' }).catch(
+        () => undefined,
+      );
+    }
   }
 
   private async ensureCollections(config: WebDavConfig): Promise<void> {
@@ -100,6 +103,7 @@ export class WebDavClient {
     return this.fetcher(url, {
       ...init,
       cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
       headers: {
         ...authorizationHeaders(config),
         ...(init.headers ?? {}),

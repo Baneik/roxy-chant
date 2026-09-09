@@ -1,4 +1,4 @@
-import type { RuleIndex } from '../domain/matching';
+import type { RuleIndex, RuleSelection } from '../domain/matching';
 import type { Action, ResponseKind, RuntimeRule } from '../domain/schema';
 import { applyActions } from '../domain/transform';
 
@@ -7,32 +7,58 @@ export interface FetchRuntime {
   debug?: (...values: unknown[]) => void;
 }
 
-export async function interceptFetch(
+export function interceptFetch(
   realFetch: typeof fetch,
   input: RequestInfo | URL,
   init: RequestInit | undefined,
   runtime: FetchRuntime,
 ): Promise<Response> {
-  const selectionPromise = runtime.ruleIndex.select(input, init).catch((error: unknown) => {
+  if (runtime.ruleIndex.size === 0) return realFetch(input, init);
+  let selection: RuleSelection | null | Promise<RuleSelection | null>;
+  try {
+    selection = runtime.ruleIndex.select(input, init);
+  } catch (error) {
+    runtime.debug?.('request inspection failed', error);
+    return realFetch(input, init);
+  }
+  if (!selection) return realFetch(input, init);
+  const selectionPromise = Promise.resolve(selection).catch((error: unknown) => {
     runtime.debug?.('request inspection failed', error);
     return null;
   });
   const responsePromise = realFetch(input, init);
-  const selection = await selectionPromise;
-  if (!selection) return responsePromise;
+  // Attach to both promises immediately, so a failing fetch is never left with
+  // an unhandled rejection while a form stream is still being inspected.
+  return responsePromise.then(async (response) => {
+    const selected = await selectionPromise;
+    return selected ? rewriteResponse(response, selected, runtime) : response;
+  });
+}
 
-  const response = await responsePromise;
-  if (skipBodyRewrite(selection.request.method, response.status)) return response;
+export async function rewriteResponse(
+  response: Response,
+  selection: RuleSelection,
+  runtime: FetchRuntime,
+): Promise<Response> {
+  if (
+    skipBodyRewrite(selection.request.method, response.status) ||
+    response.type === 'opaque' ||
+    response.type === 'opaqueredirect'
+  )
+    return response;
+  if (/^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')) return response;
   const kind = inferResponseKind(selection.rule, response.headers.get('content-type'));
   const actions = compatibleActions(selection.rule.actions, kind);
   if (actions.length === 0) return response;
 
   try {
     const body = kind === 'json' ? await response.clone().json() : await response.clone().text();
-    const transformed = applyActions(body, actions, kind);
+    const transformed = applyActions(body, actions, kind, { mutate: true });
     if (!transformed.changed) return response;
     runtime.debug?.('response modified', selection.rule.id, selection.request.url);
-    return createModifiedResponse(response, transformed.value, kind);
+    const modified = createModifiedResponse(response, transformed.value, kind);
+    void response.body?.cancel().catch(() => undefined);
+    return modified;
   } catch (error) {
     runtime.debug?.('response transformation failed', selection.rule.id, error);
     return response;
@@ -79,7 +105,23 @@ export function createModifiedResponse(
   preserveReadonlyMetadata(modified, original, 'url');
   preserveReadonlyMetadata(modified, original, 'redirected');
   preserveReadonlyMetadata(modified, original, 'type');
+  const nativeClone = modified.clone.bind(modified);
+  Object.defineProperty(modified, 'clone', {
+    configurable: true,
+    value: () => preserveCloneMetadata(nativeClone(), original),
+  });
   return modified;
+}
+
+function preserveCloneMetadata(clone: Response, original: Response): Response {
+  for (const key of ['url', 'redirected', 'type'] as const)
+    preserveReadonlyMetadata(clone, original, key);
+  const nativeClone = clone.clone.bind(clone);
+  Object.defineProperty(clone, 'clone', {
+    configurable: true,
+    value: () => preserveCloneMetadata(nativeClone(), original),
+  });
+  return clone;
 }
 
 function preserveReadonlyMetadata(

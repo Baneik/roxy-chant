@@ -32,7 +32,7 @@ export function mergeAppStates(local: AppState, remote: AppState): MergeResult {
     ...Object.keys(remote.deletedRuleIds),
   ]);
   const winners = new Map<string, Rule>();
-  const deletedRuleIds: Record<string, number> = {};
+  const deletedRuleIds: Record<string, number> = Object.create(null);
 
   for (const id of allIds) {
     const events: RuleEvent[] = [];
@@ -78,8 +78,9 @@ export function mergeAppStates(local: AppState, remote: AppState): MergeResult {
 
   const orderSource = chooseOrderSource(local, remote);
   const orderedIds = orderSource.rules.map((rule) => rule.id).filter((id) => winners.has(id));
+  const orderedSet = new Set(orderedIds);
   const missingIds = [...winners.keys()]
-    .filter((id) => !orderedIds.includes(id))
+    .filter((id) => !orderedSet.has(id))
     .sort((left, right) => {
       const leftRule = winners.get(left);
       const rightRule = winners.get(right);

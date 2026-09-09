@@ -1,38 +1,12 @@
 import { z } from 'zod';
+import { normalizeHostPattern } from './scope';
 
 export const APP_SCHEMA_VERSION = 1 as const;
 export const RULES_EXPORT_FORMAT = 'neofetchspy-rules' as const;
 
-export const httpMethods = [
-  '*',
-  'GET',
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-  'HEAD',
-  'OPTIONS',
-] as const;
+export { filterOperators, httpMethods, responseKinds } from './model';
 
-export const responseKinds = ['auto', 'json', 'text'] as const;
-
-export const filterOperators = [
-  'exists',
-  'not_exists',
-  'is_empty',
-  'is_not_empty',
-  'text_equals',
-  'text_not_equals',
-  'text_contains',
-  'text_not_contains',
-  'text_regex',
-  'number_equals',
-  'number_not_equals',
-  'number_gt',
-  'number_gte',
-  'number_lt',
-  'number_lte',
-] as const;
+import { filterOperators, httpMethods, responseKinds } from './model';
 
 const jsonPrimitiveSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
 export type JsonValue =
@@ -190,6 +164,9 @@ export function validateRule(rule: Rule, presets: Record<string, string> = {}): 
 
   if (!parsed.success) return { valid: false, errors };
 
+  if (parsed.data.scope?.pageHosts.some((host) => normalizeHostPattern(host) === null))
+    errors.push('Invalid page host scope.');
+
   parsed.data.actions.forEach((action, index) => {
     const prefix = `Action ${index + 1}`;
     if (action.type === 'regex') {
@@ -291,7 +268,7 @@ export function normalizeRule(rule: Rule): Rule {
   };
 
   const pageHosts = rule.scope?.pageHosts
-    .map((host) => normalizeHostPattern(host))
+    .map((host) => normalizeHostPattern(host) ?? host.trim().toLowerCase())
     .filter((host): host is string => host !== null);
 
   return {
@@ -331,7 +308,7 @@ function resolvePreset(
     return { value, missing: false };
   }
   const name = value.slice(1);
-  return name in presets
+  return Object.hasOwn(presets, name)
     ? { value: presets[name], missing: false, name }
     : { value, missing: true, name };
 }
@@ -352,27 +329,6 @@ function createId(prefix: string): string {
     globalThis.crypto?.randomUUID?.() ??
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `${prefix}_${id}`;
-}
-
-function normalizeHostPattern(input: string): string | null {
-  const value = input.trim().toLowerCase();
-  if (!value) return null;
-  if (value === '*') return value;
-  const wildcard = value.startsWith('*.');
-  const rawHost = wildcard ? value.slice(2) : value;
-  const hostname = parseHostname(rawHost);
-  if (!hostname || /[\s/*]/.test(hostname)) return null;
-  return wildcard ? `*.${hostname}` : hostname;
-}
-
-function parseHostname(value: string): string {
-  try {
-    return new URL(value.includes('://') ? value : `https://${value}`).hostname
-      .toLowerCase()
-      .replace(/\.$/, '');
-  } catch {
-    return '';
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

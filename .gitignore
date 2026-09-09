@@ -6,3 +6,9 @@ coverage/
 .DS_Store
 Thumbs.db
 *.zip
+
+.artifacts/
+.tmp/
+.env
+.env.*
+!.env.example

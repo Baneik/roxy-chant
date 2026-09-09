@@ -28,26 +28,37 @@ interface CompiledRule {
 
 export interface RuleIndex {
   readonly size: number;
-  select(input: RequestInfo | URL, init?: RequestInit): Promise<RuleSelection | null>;
+  select(
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): RuleSelection | null | Promise<RuleSelection | null>;
 }
 
 export function createRuleIndex(rules: RuntimeRule[], baseHref = currentBaseHref()): RuleIndex {
   const compiled = rules.map(compileRule);
   return {
     size: compiled.length,
-    async select(input, init) {
+    select(input, init) {
       if (compiled.length === 0) return null;
       const request = inspectRequest(input, init, baseHref);
-      const candidates = compiled.filter((rule) => matchesMetadata(rule, request));
-      if (candidates.length === 0) return null;
-
-      const needsForm = candidates.some((candidate) => candidate.postForm.length > 0);
-      if (needsForm) request.postForm = await readPostForm(input, init, request.headers);
-
-      const matched = candidates.find((candidate) =>
-        matchesPartial(candidate.postForm, request.postForm),
-      );
-      return matched ? { rule: matched.rule, request } : null;
+      for (let index = 0; index < compiled.length; index += 1) {
+        const candidate = compiled[index];
+        if (!candidate || !matchesMetadata(candidate, request)) continue;
+        if (candidate.postForm.length === 0) return { rule: candidate.rule, request };
+        // Stop at the first candidate requiring a body. Later rules cannot force an
+        // unnecessary clone/read when an earlier metadata-only rule already wins.
+        return readPostForm(input, init, request.headers).then((form) => {
+          request.postForm = form;
+          for (let cursor = index; cursor < compiled.length; cursor += 1) {
+            const next = compiled[cursor];
+            if (next && matchesMetadata(next, request) && matchesPartial(next.postForm, form)) {
+              return { rule: next.rule, request };
+            }
+          }
+          return null;
+        });
+      }
+      return null;
     },
   };
 }
@@ -70,7 +81,7 @@ export function inspectRequest(
         : (request?.url ?? String(input));
   const url = normalizeUrl(rawUrl, baseHref);
   const parsedUrl = safeUrl(url);
-  const query: Record<string, string> = {};
+  const query: Record<string, string> = Object.create(null);
   parsedUrl?.searchParams.forEach((value, key) => {
     query[key] = value;
   });
@@ -90,7 +101,7 @@ export function inspectRequest(
 export function headersToRecord(
   headers: HeadersInit | Headers | undefined,
 ): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result: Record<string, string> = Object.create(null);
   if (!headers) return result;
   new Headers(headers).forEach((value, key) => {
     result[key.toLowerCase()] = value;
@@ -143,7 +154,7 @@ function matchesMetadata(rule: CompiledRule, request: RequestSnapshot): boolean 
 function matchesPartial(entries: CompiledEntry[], target: Record<string, string>): boolean {
   return entries.every((entry) => {
     const value = target[entry.key];
-    return value !== undefined && entry.matches(value);
+    return Object.hasOwn(target, entry.key) && value !== undefined && entry.matches(value);
   });
 }
 
@@ -187,7 +198,7 @@ function parseUrlEncoded(text: string, headers: Record<string, string>): Record<
 }
 
 function searchParamsToRecord(params: URLSearchParams): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result: Record<string, string> = Object.create(null);
   params.forEach((value, key) => {
     result[key] = value;
   });
@@ -195,7 +206,7 @@ function searchParamsToRecord(params: URLSearchParams): Record<string, string> {
 }
 
 function formDataToRecord(form: FormData): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result: Record<string, string> = Object.create(null);
   for (const [key, value] of form.entries()) {
     if (typeof value === 'string') result[key] = value;
   }

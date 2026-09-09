@@ -3,7 +3,7 @@ import type { Rule } from './schema';
 export function parsePageHosts(text: string): string[] | undefined {
   const hosts = text
     .split(/[\s,]+/)
-    .map(normalizePattern)
+    .map((host) => normalizeHostPattern(host) ?? host.trim().toLowerCase())
     .filter((value): value is string => value !== null);
   const unique = [...new Set(hosts)];
   return unique.length > 0 ? unique : undefined;
@@ -27,7 +27,7 @@ export function ruleAppliesToHost(rule: Pick<Rule, 'scope'>, pageHost: string): 
   });
 }
 
-function normalizePattern(input: string): string | null {
+export function normalizeHostPattern(input: string): string | null {
   const value = input.trim().toLowerCase();
   if (!value) return null;
   if (value === '*') return value;

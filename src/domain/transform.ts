@@ -12,12 +12,25 @@ interface PathMatch {
   value: unknown;
 }
 
+const conditionCache = new WeakMap<
+  FilterCondition,
+  {
+    parts: string[];
+    keywords: string[];
+    regex: RegExp | null;
+  }
+>();
+const regexCache = new WeakMap<Action, RegExp | null>();
+
 export function applyActions(
   body: unknown,
   actions: Action[],
   kind: ResponseKind,
+  options: { mutate?: boolean } = {},
 ): TransformResult {
-  let result = cloneValue(body);
+  // The interceptor owns its freshly parsed response. Pure callers (including
+  // the editor preview) keep the default copy, while the hot path avoids it.
+  let result = options.mutate ? body : cloneValue(body);
   let changed = false;
   for (const action of actions) {
     if (kind === 'json' && action.type === 'regex') continue;
@@ -30,7 +43,17 @@ export function applyActions(
 }
 
 export function testCondition(item: unknown, condition: FilterCondition): boolean {
-  const field = resolveField(item, condition.field);
+  let compiled = conditionCache.get(condition);
+  if (!compiled) {
+    compiled = {
+      parts: condition.field.split('.').filter(Boolean),
+      keywords: splitKeywords(condition.value),
+      regex:
+        condition.operator === 'text_regex' ? compileRegex(String(condition.value ?? '')) : null,
+    };
+    conditionCache.set(condition, compiled);
+  }
+  const field = resolveFieldParts(item, compiled.parts, 0);
   switch (condition.operator) {
     case 'exists':
       return field.exists;
@@ -46,16 +69,14 @@ export function testCondition(item: unknown, condition: FilterCondition): boolea
       return field.exists && String(field.value) !== String(condition.value);
     case 'text_contains':
       return (
-        field.exists &&
-        splitKeywords(condition.value).some((keyword) => String(field.value).includes(keyword))
+        field.exists && compiled.keywords.some((keyword) => String(field.value).includes(keyword))
       );
     case 'text_not_contains':
       return (
-        field.exists &&
-        splitKeywords(condition.value).every((keyword) => !String(field.value).includes(keyword))
+        field.exists && compiled.keywords.every((keyword) => !String(field.value).includes(keyword))
       );
     case 'text_regex':
-      return field.exists && safeRegexTest(String(condition.value ?? ''), String(field.value));
+      return field.exists && (compiled.regex?.test(String(field.value)) ?? false);
     case 'number_equals':
       return compareNumbers(field.value, condition.value, (left, right) => left === right);
     case 'number_not_equals':
@@ -78,7 +99,11 @@ function applyAction(body: unknown, action: Action): TransformResult {
     return filterByCondition(body, action.iterablePath, action.condition);
   if (typeof body !== 'string') return { value: body, changed: false };
   try {
-    const value = body.replace(new RegExp(action.pattern, action.flags), action.replacement);
+    if (!regexCache.has(action)) regexCache.set(action, compileRegex(action.pattern, action.flags));
+    const regex = regexCache.get(action);
+    if (!regex) return { value: body, changed: false };
+    regex.lastIndex = 0;
+    const value = body.replace(regex, action.replacement);
     return { value, changed: value !== body };
   } catch {
     return { value: body, changed: false };
@@ -110,12 +135,12 @@ function deleteByPath(body: unknown, path: string): TransformResult {
   }
 
   for (const [array, indexes] of arrays) {
-    for (const index of [...indexes].sort((left, right) => right - left)) {
-      if (index >= 0 && index < array.length) {
-        array.splice(index, 1);
-        changed = true;
-      }
+    let write = 0;
+    for (let index = 0; index < array.length; index += 1) {
+      if (indexes.has(index)) changed = true;
+      else array[write++] = array[index];
     }
+    array.length = write;
   }
   return { value: body, changed };
 }
@@ -129,7 +154,12 @@ function replaceByPath(body: unknown, path: string, value: unknown): TransformRe
     if (!parent || property === undefined) continue;
     const record = parent as Record<string | number, unknown>;
     if (jsonEqual(record[property], value)) continue;
-    record[property] = cloneValue(value);
+    Object.defineProperty(record, property, {
+      value: cloneValue(value),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
     changed = true;
   }
   return { value: body, changed };
@@ -140,16 +170,17 @@ function filterByCondition(
   path: string,
   condition: FilterCondition,
 ): TransformResult {
-  const arrays = JSONPath({ path, json: body as object, resultType: 'value' }) as unknown[];
+  const arrays = queryAll(body, path).map((match) => match.value);
   let changed = false;
   for (const value of arrays) {
     if (!Array.isArray(value)) continue;
-    for (let index = value.length - 1; index >= 0; index -= 1) {
+    let write = 0;
+    for (let index = 0; index < value.length; index += 1) {
       if (testCondition(value[index], condition)) {
-        value.splice(index, 1);
         changed = true;
-      }
+      } else value[write++] = value[index];
     }
+    value.length = write;
   }
   return { value: body, changed };
 }
@@ -160,10 +191,6 @@ function queryAll(body: unknown, path: string): PathMatch[] {
   } catch {
     return [];
   }
-}
-
-function resolveField(value: unknown, path: string): { exists: boolean; value: unknown } {
-  return resolveFieldParts(value, path.split('.').filter(Boolean), 0);
 }
 
 function resolveFieldParts(
@@ -200,11 +227,11 @@ function splitKeywords(value: unknown): string[] {
     .filter(Boolean);
 }
 
-function safeRegexTest(pattern: string, value: string): boolean {
+function compileRegex(pattern: string, flags?: string): RegExp | null {
   try {
-    return new RegExp(pattern).test(value);
+    return new RegExp(pattern, flags);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -226,11 +253,7 @@ function finiteNumber(value: unknown): number | null {
 }
 
 function cloneValue<T>(value: T): T {
-  try {
-    return structuredClone(value);
-  } catch {
-    return value;
-  }
+  return structuredClone(value);
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {

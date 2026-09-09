@@ -1,8 +1,8 @@
 {
-  "name": "neofetchspy",
+  "name": "roxy-chant",
   "version": "1.0.0",
   "private": true,
-  "description": "A rule-driven browser extension for inspecting and rewriting fetch responses.",
+  "description": "A lightweight Roxy-themed fetch response editor with ordered rules and WebDAV sync.",
   "type": "module",
   "scripts": {
     "dev": "wxt",

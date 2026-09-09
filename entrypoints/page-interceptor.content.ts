@@ -8,8 +8,9 @@ import {
   PAGE_CHANNEL,
   type PageReadyMessage,
 } from '../src/infrastructure/page-channel';
+import { createDeferredRuleIndex } from '../src/infrastructure/runtime-gate';
 
-const INSTALL_KEY = '__neofetchspy_v1_installed__';
+const INSTALL_KEY = '__roxy_chant_v1_installed__';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -29,6 +30,7 @@ export default defineContentScript({
     const runtimeReadyPromise = new Promise<void>((resolve) => {
       resolveRuntimeReady = resolve;
     });
+    const deferredIndex = createDeferredRuleIndex(runtimeReadyPromise, () => ruleIndex);
 
     const markRuntimeReady = (): void => {
       if (runtimeReady) return;
@@ -42,7 +44,7 @@ export default defineContentScript({
     setTimeout(markRuntimeReady, 500);
 
     const debug = (...values: unknown[]): void => {
-      if (settings.debug) console.debug('[NeoFetchSpy]', ...values);
+      if (settings.debug) console.debug('[Roxy Chant]', ...values);
     };
 
     const announceReady = (): void => {
@@ -78,12 +80,10 @@ export default defineContentScript({
       value: new Proxy(realFetch, {
         apply(_target, _thisArg, argumentsList: [RequestInfo | URL, RequestInit?]) {
           if (!runtimeReady) {
-            return runtimeReadyPromise.then(() =>
-              interceptFetch(realFetch, argumentsList[0], argumentsList[1], {
-                ruleIndex,
-                debug,
-              }),
-            );
+            return interceptFetch(realFetch, argumentsList[0], argumentsList[1], {
+              ruleIndex: deferredIndex,
+              debug,
+            });
           }
           return interceptFetch(realFetch, argumentsList[0], argumentsList[1], {
             ruleIndex,

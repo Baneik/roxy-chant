@@ -5,10 +5,10 @@ import {
   type WebDavConfig,
   type WebDavSyncResult,
 } from '../domain/webdav';
-import { loadAppState, saveAppState } from './app-storage';
+import { loadAppState, updateAppState } from './app-storage';
 import { SerialTaskQueue } from './task-queue';
 import { WebDavClient, WebDavConflictError } from './webdav-client';
-import { loadWebDavConfig, saveWebDavConfig } from './webdav-storage';
+import { loadWebDavConfig, sameWebDavEndpoint, updateWebDavConfig } from './webdav-storage';
 
 const syncQueue = new SerialTaskQueue();
 
@@ -35,9 +35,9 @@ async function execute(action: WebDavAction): Promise<WebDavSyncResult> {
       await new WebDavClient().test(config);
       return saveSuccess(config, action, 'WebDAV connection test passed.');
     }
-    if (action === 'upload') return uploadLocal(config, action);
-    if (action === 'pull') return pullRemote(config);
-    return autoSync(config);
+    if (action === 'upload') return await uploadLocal(config, action);
+    if (action === 'pull') return await pullRemote(config);
+    return await autoSync(config);
   } catch (error) {
     return saveFailure(config, action, errorMessage(error));
   }
@@ -63,10 +63,9 @@ async function uploadLocal(config: WebDavConfig, action: WebDavAction): Promise<
 
 async function pullRemote(config: WebDavConfig): Promise<WebDavSyncResult> {
   const client = new WebDavClient();
-  const [local, remote] = await Promise.all([loadAppState(), client.download(config)]);
+  const remote = await client.download(config);
   if (!remote) return saveFailure(config, 'pull', 'The remote WebDAV document does not exist.');
-  const merged = mergeAppStates(local, remote.document.state);
-  await saveAppState(merged.state);
+  const merged = await mergeRemote(remote.document.state);
   const [localHash, remoteHash] = await Promise.all([
     hashAppState(merged.state),
     hashAppState(remote.document.state),
@@ -83,8 +82,8 @@ async function pullRemote(config: WebDavConfig): Promise<WebDavSyncResult> {
 async function autoSync(config: WebDavConfig): Promise<WebDavSyncResult> {
   const client = new WebDavClient();
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const local = await loadAppState();
     const remote = await client.download(config);
+    const local = await loadAppState();
     if (!remote) {
       try {
         const etag = await client.upload(config, createWebDavDocument(local, config.clientId), {
@@ -104,13 +103,11 @@ async function autoSync(config: WebDavConfig): Promise<WebDavSyncResult> {
       }
     }
 
-    const merged = mergeAppStates(local, remote.document.state);
-    const [localHash, remoteHash, mergedHash] = await Promise.all([
-      hashAppState(local),
+    const merged = await mergeRemote(remote.document.state);
+    const [remoteHash, mergedHash] = await Promise.all([
       hashAppState(remote.document.state),
       hashAppState(merged.state),
     ]);
-    if (mergedHash !== localHash) await saveAppState(merged.state);
     if (mergedHash === remoteHash) {
       return saveSuccess(
         config,
@@ -151,7 +148,9 @@ async function saveSuccess(
   hashes?: { localHash: string; remoteHash: string; remoteEtag?: string | undefined },
   summary?: WebDavSyncResult['summary'],
 ): Promise<WebDavSyncResult> {
-  await saveWebDavConfig(withStatus(config, 'success', message, hashes));
+  await updateWebDavConfig((current) =>
+    sameWebDavEndpoint(current, config) ? withStatus(current, 'success', message, hashes) : current,
+  );
   return summary ? { ok: true, action, message, summary } : { ok: true, action, message };
 }
 
@@ -160,7 +159,9 @@ async function saveFailure(
   action: WebDavAction,
   message: string,
 ): Promise<WebDavSyncResult> {
-  await saveWebDavConfig(withStatus(config, 'error', message));
+  await updateWebDavConfig((current) =>
+    sameWebDavEndpoint(current, config) ? withStatus(current, 'error', message) : current,
+  );
   return { ok: false, action, message };
 }
 
@@ -195,4 +196,19 @@ function withUpload(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function mergeRemote(remote: import('../domain/schema').AppState) {
+  let summary: MergeSummary = {
+    addedFromRemote: 0,
+    updatedFromRemote: 0,
+    keptLocal: 0,
+    deleted: 0,
+  };
+  const state = await updateAppState((current) => {
+    const merged = mergeAppStates(current, remote);
+    summary = merged.summary;
+    return JSON.stringify(merged.state) === JSON.stringify(current) ? current : merged.state;
+  });
+  return { state, summary };
 }
