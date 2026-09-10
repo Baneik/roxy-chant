@@ -12,7 +12,6 @@ import { saveWebDavPreferences } from '../../infrastructure/state-client';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { Button, Field, Section, Switch } from '../components/Primitives';
 import type { Language, Translator } from '../i18n';
-import { useTheme } from '../theme';
 
 export function SettingsPanel({
   state,
@@ -35,7 +34,6 @@ export function SettingsPanel({
   onDirtyChange: (dirty: boolean) => void;
   t: Translator;
 }): JSX.Element {
-  const { themed, setThemed } = useTheme();
   const form = useRef<HTMLFormElement>(null);
   const presetsRevision = useRef(state.presetsUpdatedAt);
   const webDavRevision = useRef(0);
@@ -112,19 +110,6 @@ export function SettingsPanel({
 
       <Section title={t('preferences')}>
         <div class="nfs-settings-stack nfs-preferences-stack">
-          <div class="nfs-inline-setting rc-theme-setting">
-            <div>
-              <strong>{t('roxyTheme')}</strong>
-              <span>{t('roxyThemeHint')}</span>
-            </div>
-            <Switch
-              checked={themed}
-              label={t('roxyTheme')}
-              onChange={(value) =>
-                void setThemed(value).catch((error: unknown) => notify(String(error), true))
-              }
-            />
-          </div>
           <div class="nfs-inline-setting">
             <div>
               <strong>{t('globalEnabled')}</strong>

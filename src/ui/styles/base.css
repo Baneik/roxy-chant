@@ -12,7 +12,7 @@
   --muted: #67768a;
   --line: #d8e0e6;
   --soft-line: #e9edf0;
-  --panel: #ffffff;
+  --panel: rgb(255 255 255 / 89%);
   --canvas: #f4f5f3;
   --accent: #486d99;
   --accent-dark: #355579;
@@ -32,7 +32,31 @@ body,
   margin: 0;
 }
 body {
+  position: relative;
+  isolation: isolate;
   min-width: 280px;
+}
+/* Keep the artwork sharp. Light falls across it in separate, non-interactive layers. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+body::before {
+  z-index: -2;
+  background: var(--artwork) var(--artwork-position, center) / cover no-repeat;
+}
+body::after {
+  z-index: -1;
+  background-image:
+    url("/backgrounds/paper-grain.svg"), var(--artwork-veil),
+    linear-gradient(155deg, rgb(229 237 246 / 22%), rgb(245 239 227 / 16%));
+  background-size:
+    180px 180px,
+    cover,
+    cover;
 }
 button,
 input,
@@ -264,7 +288,6 @@ button:disabled {
   color: var(--muted);
 }
 
-/* A small, local vector carries the theme; no downloaded fonts or artwork. */
 .nfs-brand-mark img {
   width: 100%;
   height: 100%;
@@ -278,21 +301,6 @@ summary:focus-visible {
 input[aria-invalid="true"],
 textarea[aria-invalid="true"] {
   border-color: var(--danger);
-}
-:root[data-theme="plain"] {
-  --accent: #426886;
-  --accent-dark: #2f4d65;
-  --canvas: #f4f6f8;
-  --gold: #67768a;
-}
-[data-theme="plain"] .nfs-brand-mark img {
-  display: none;
-}
-[data-theme="plain"] .nfs-brand-mark::after {
-  content: "R";
-  color: var(--accent);
-  font-size: 30px;
-  font-family: Georgia, serif;
 }
 .rc-error-screen {
   padding: 32px;

@@ -2,7 +2,7 @@
   "name": "roxy-chant",
   "version": "1.0.0",
   "private": true,
-  "description": "A lightweight Roxy-themed fetch response editor with ordered rules and WebDAV sync.",
+  "description": "A lightweight Roxy-inspired fetch response editor with ordered rules and WebDAV sync.",
   "type": "module",
   "scripts": {
     "dev": "wxt",

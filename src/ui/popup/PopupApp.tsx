@@ -5,10 +5,8 @@ import { dispatchCommand } from '../../infrastructure/state-client';
 import { BrandMark, Button, Switch } from '../components/Primitives';
 import { useStoredState } from '../hooks';
 import { useI18n } from '../i18n';
-import { useTheme } from '../theme';
 
 export function PopupApp(): JSX.Element {
-  useTheme();
   const state = useStoredState();
   const [error, setError] = useState('');
   const { t } = useI18n();

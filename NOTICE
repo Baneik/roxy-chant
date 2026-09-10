@@ -9,4 +9,13 @@ localization, product identity, artwork, tests, and build configuration.
 Unmodified source and behavior are retained where reuse preserves compatibility.
 
 The project-owned SVG illustration is inspired by Roxy Migurdia from Mushoku Tensei.
-Roxy Chant is an unofficial themed developer tool.
+Roxy Chant is an unofficial Roxy-inspired developer tool.
+
+Default background derivatives supplied by the project maintainer:
+- public/backgrounds/roxy-city.webp: cropped from wallhaven-x6vlw3.jpg,
+  8640 x 4860 source, crop (400, 0, 8176, 4860), resized to 2880 x 1800.
+- public/backgrounds/roxy-library.webp: cropped from 1320348.jpeg,
+  5322 x 3254 source, crop (350, 0, 3950, 3254), resized to 1200 x 1085.
+Both use Lanczos resampling and WebP quality 92. The visual veil and grain are
+separate CSS/SVG layers, not baked into the images. Original illustration rights
+remain with their respective owners; no authorship or license grant is claimed.

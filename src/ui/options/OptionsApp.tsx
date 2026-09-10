@@ -12,14 +12,12 @@ import { dispatchCommand } from '../../infrastructure/state-client';
 import { BrandMark, Button, Switch } from '../components/Primitives';
 import { useStoredState, useWebDavConfig } from '../hooks';
 import { useI18n } from '../i18n';
-import { useTheme } from '../theme';
 import { RuleEditor } from './RuleEditor';
 import { SettingsPanel } from './SettingsPanel';
 
 type View = 'rules' | 'settings';
 
 export function OptionsApp(): JSX.Element {
-  useTheme();
   const storedState = useStoredState();
   const webDavConfig = useWebDavConfig();
   const { language, setLanguage, t } = useI18n();
