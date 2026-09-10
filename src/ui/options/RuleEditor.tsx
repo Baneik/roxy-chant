@@ -4,7 +4,7 @@ import type { Action, HttpMethod, ResponseType, Rule } from '../../domain/schema
 import { formatPageHosts, parsePageHosts } from '../../domain/scope';
 import { ActionEditor, defaultAction } from '../components/ActionEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
-import { Button, Field, Section, Switch } from '../components/Primitives';
+import { Button, Field, Section } from '../components/Primitives';
 import type { Translator } from '../i18n';
 import { RulePreview } from './RulePreview';
 
@@ -149,17 +149,6 @@ export function RuleEditor({
               <option value="text">{t('text')}</option>
             </select>
           </Field>
-          <div class="nfs-inline-setting">
-            <div>
-              <strong>{t('enabled')}</strong>
-              <span>{rule.enabled ? t('enabled') : t('disabled')}</span>
-            </div>
-            <Switch
-              checked={rule.enabled}
-              label={t('enabled')}
-              onChange={(enabled) => onChange({ ...rule, enabled })}
-            />
-          </div>
         </div>
       </Section>
 
