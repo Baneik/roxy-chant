@@ -3,6 +3,7 @@ import { type Action, type FilterOperator, filterOperators } from '../../domain/
 import type { Translator } from '../i18n';
 import { JsonValueInput } from './JsonValueInput';
 import { Field, IconButton } from './Primitives';
+import { Select } from './Select';
 
 const actionTypes: Action['type'][] = ['filter', 'delete', 'replace', 'regex'];
 
@@ -28,17 +29,12 @@ export function ActionEditor({
       <header>
         <div class="nfs-action-title">
           <span class="nfs-action-index">{index + 1}</span>
-          <select
+          <Select
             value={action.type}
             aria-label={t('action', { index: index + 1 })}
-            onChange={(event) =>
-              onChange(defaultAction(event.currentTarget.value as Action['type']))
-            }
-          >
-            {actionTypes.map((type) => (
-              <option value={type}>{actionLabel(type, t)}</option>
-            ))}
-          </select>
+            onChange={(type) => onChange(defaultAction(type))}
+            options={actionTypes.map((type) => ({ value: type, label: actionLabel(type, t) }))}
+          />
         </div>
         <div class="nfs-action-controls">
           <IconButton label={t('moveUp')} disabled={index === 0} onClick={() => onMove(-1)}>
@@ -56,7 +52,7 @@ export function ActionEditor({
           </IconButton>
         </div>
       </header>
-      <div class="nfs-action-grid">{renderFields(action, onChange, t)}</div>
+      <div class={`nfs-action-grid is-${action.type}`}>{renderFields(action, onChange, t)}</div>
     </article>
   );
 }
@@ -85,7 +81,7 @@ function renderFields(
             onInput={(event) => onChange({ ...action, path: event.currentTarget.value })}
           />
         </Field>
-        <Field label={t('replacementValue')} className="is-wide">
+        <Field label={t('replacementValue')}>
           <JsonValueInput
             value={action.value}
             onChange={(value) => onChange({ ...action, value })}
@@ -143,10 +139,9 @@ function renderFields(
         />
       </Field>
       <Field label={t('condition')}>
-        <select
+        <Select
           value={action.condition.operator}
-          onChange={(event) => {
-            const operator = event.currentTarget.value as FilterOperator;
+          onChange={(operator) => {
             onChange({
               ...action,
               condition:
@@ -155,11 +150,11 @@ function renderFields(
                   : { field: action.condition.field, operator },
             });
           }}
-        >
-          {filterOperators.map((operator) => (
-            <option value={operator}>{operatorLabel(operator, t)}</option>
-          ))}
-        </select>
+          options={filterOperators.map((operator) => ({
+            value: operator,
+            label: operatorLabel(operator, t),
+          }))}
+        />
       </Field>
       {needsValue && (
         <Field label={t('compareValue')}>

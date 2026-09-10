@@ -1,10 +1,11 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Action, HttpMethod, ResponseType, Rule } from '../../domain/schema';
+import { type Action, httpMethods, type Rule } from '../../domain/schema';
 import { formatPageHosts, parsePageHosts } from '../../domain/scope';
 import { ActionEditor, defaultAction } from '../components/ActionEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { Button, Field, Section } from '../components/Primitives';
+import { Select } from '../components/Select';
 import type { Translator } from '../i18n';
 import { RulePreview } from './RulePreview';
 
@@ -117,11 +118,22 @@ export function RuleEditor({
       )}
 
       <Section title={t('basics')}>
-        <div class="nfs-form-grid">
-          <Field label={t('ruleName')} className="is-wide">
+        <div class="nfs-form-grid nfs-primary-fields">
+          <Field label={t('ruleName')}>
             <input
               value={rule.name}
               onInput={(event) => onChange({ ...rule, name: event.currentTarget.value })}
+            />
+          </Field>
+          <Field label={t('responseType')}>
+            <Select
+              value={rule.responseType}
+              onChange={(responseType) => onChange({ ...rule, responseType })}
+              options={[
+                { value: 'auto', label: t('automatic') },
+                { value: 'json', label: t('json') },
+                { value: 'text', label: t('text') },
+              ]}
             />
           </Field>
           <Field label={t('pageHosts')} hint={t('pageHostsHint')} className="is-wide">
@@ -137,24 +149,12 @@ export function RuleEditor({
               onBlur={() => setPageHostsText(formatPageHosts(rule.scope?.pageHosts))}
             />
           </Field>
-          <Field label={t('responseType')}>
-            <select
-              value={rule.responseType}
-              onChange={(event) =>
-                onChange({ ...rule, responseType: event.currentTarget.value as ResponseType })
-              }
-            >
-              <option value="auto">{t('automatic')}</option>
-              <option value="json">{t('json')}</option>
-              <option value="text">{t('text')}</option>
-            </select>
-          </Field>
         </div>
       </Section>
 
       <Section title={t('requestMatch')}>
-        <div class="nfs-form-grid">
-          <Field label={t('urlPattern')} className="is-wide">
+        <div class="nfs-form-grid nfs-primary-fields">
+          <Field label={t('urlPattern')}>
             <input
               value={rule.match.url}
               placeholder="*://api.example.com/*"
@@ -164,19 +164,11 @@ export function RuleEditor({
             />
           </Field>
           <Field label={t('method')}>
-            <select
+            <Select
               value={rule.match.method}
-              onChange={(event) =>
-                onChange({
-                  ...rule,
-                  match: { ...rule.match, method: event.currentTarget.value as HttpMethod },
-                })
-              }
-            >
-              {['*', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((method) => (
-                <option value={method}>{method}</option>
-              ))}
-            </select>
+              onChange={(method) => onChange({ ...rule, match: { ...rule.match, method } })}
+              options={httpMethods.map((method) => ({ value: method, label: method }))}
+            />
           </Field>
         </div>
         <div class="nfs-match-groups">

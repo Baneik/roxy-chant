@@ -11,6 +11,7 @@ import { requestWebDavAction } from '../../infrastructure/runtime-messages';
 import { saveWebDavPreferences } from '../../infrastructure/state-client';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { Button, Field, Section, Switch } from '../components/Primitives';
+import { Select } from '../components/Select';
 import type { Language, Translator } from '../i18n';
 
 export function SettingsPanel({
@@ -109,7 +110,7 @@ export function SettingsPanel({
       </header>
 
       <Section title={t('preferences')}>
-        <div class="nfs-settings-stack nfs-preferences-stack">
+        <div class="nfs-preferences-grid">
           <div class="nfs-inline-setting">
             <div>
               <strong>{t('globalEnabled')}</strong>
@@ -133,19 +134,20 @@ export function SettingsPanel({
             />
           </div>
           <Field label={t('language')}>
-            <select
+            <Select
               value={language}
-              onChange={(event) =>
-                void setLanguage(event.currentTarget.value as Language).catch((error: unknown) =>
+              onChange={(nextLanguage) =>
+                void setLanguage(nextLanguage).catch((error: unknown) =>
                   notify(error instanceof Error ? error.message : t('operationFailed'), true),
                 )
               }
-            >
-              <option value="auto">{t('browserLanguage')}</option>
-              <option value="en">{t('english')}</option>
-              <option value="zh-CN">{t('chinese')}</option>
-              <option value="ja">{t('japanese')}</option>
-            </select>
+              options={[
+                { value: 'auto', label: t('browserLanguage') },
+                { value: 'en', label: t('english') },
+                { value: 'zh-CN', label: t('chinese') },
+                { value: 'ja', label: t('japanese') },
+              ]}
+            />
           </Field>
         </div>
       </Section>
@@ -184,7 +186,7 @@ export function SettingsPanel({
       </Section>
 
       <Section title={t('webDav')}>
-        <div class="nfs-settings-stack">
+        <div class="nfs-form-grid">
           <div class="nfs-inline-setting">
             <div>
               <strong>{t('webDavEnabled')}</strong>
@@ -207,12 +209,18 @@ export function SettingsPanel({
               onChange={(autoSync) => updateDraft({ autoSync })}
             />
           </div>
-          <div class="nfs-form-grid">
-            <Field label={t('serverUrl')} className="is-wide">
+          <div class="nfs-form-grid is-wide">
+            <Field label={t('serverUrl')}>
               <input
                 placeholder="https://dav.example.com/"
                 value={draft.serverUrl}
                 onInput={(event) => updateDraft({ serverUrl: event.currentTarget.value })}
+              />
+            </Field>
+            <Field label={t('remotePath')}>
+              <input
+                value={draft.remotePath}
+                onInput={(event) => updateDraft({ remotePath: event.currentTarget.value })}
               />
             </Field>
             <Field label={t('username')}>
@@ -230,21 +238,15 @@ export function SettingsPanel({
                 onInput={(event) => updateDraft({ password: event.currentTarget.value })}
               />
             </Field>
-            <Field label={t('remotePath')} className="is-wide">
-              <input
-                value={draft.remotePath}
-                onInput={(event) => updateDraft({ remotePath: event.currentTarget.value })}
-              />
-            </Field>
           </div>
-          <Field label={t('quickConfig')} hint={t('quickConfigHint')}>
+          <Field label={t('quickConfig')} hint={t('quickConfigHint')} className="is-wide">
             <textarea
               rows={3}
               value={quickConfig}
               onInput={(event) => setQuickConfig(event.currentTarget.value)}
             />
           </Field>
-          <div class="nfs-button-row nfs-webdav-actions">
+          <div class="nfs-button-row nfs-webdav-actions is-wide">
             <Button variant="ghost" onClick={() => setQuickConfig(encodeQuickConfig(draft))}>
               {t('generateConfig')}
             </Button>
@@ -273,7 +275,7 @@ export function SettingsPanel({
               {t('saveWebDav')}
             </Button>
           </div>
-          <div class="nfs-sync-panel">
+          <div class="nfs-sync-panel is-wide">
             <div>
               <strong>
                 {working

@@ -50,6 +50,7 @@ export function KeyValueEditor({
           <input
             data-key="true"
             aria-label={t('key')}
+            placeholder={t('key')}
             value={row.key}
             onInput={(event) =>
               publish(
@@ -61,6 +62,7 @@ export function KeyValueEditor({
           />
           <input
             aria-label={t('value')}
+            placeholder={t('value')}
             value={row.value}
             onInput={(event) =>
               publish(
