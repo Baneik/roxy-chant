@@ -195,20 +195,25 @@ body::after {
 .nfs-editor {
   width: min(1180px, calc(100% - 64px));
   margin: 0 auto;
-  padding: 34px 0 70px;
+  padding: 24px 0 70px;
 }
 .nfs-editor-header {
   position: sticky;
-  top: 0;
+  top: 16px;
   z-index: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: flex-start;
+  align-items: center;
   gap: 24px;
-  margin: -34px 0 25px;
-  background: rgb(246 248 250 / 91%);
-  backdrop-filter: blur(16px);
-  padding: 22px 0 16px;
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(248 250 252 / 84%);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 8px 24px rgb(37 53 73 / 5%),
+    inset 0 1px rgb(255 255 255 / 80%);
+  padding: 18px 20px;
 }
 .nfs-editor-header > div:first-child {
   min-width: 0;
@@ -217,8 +222,9 @@ body::after {
   margin: 3px 0 7px;
   font-size: 28px;
   font-weight: 600;
-  line-height: 1.05;
+  line-height: 1.25;
   letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
 .nfs-editor-header p {
   max-width: 650px;
@@ -548,6 +554,15 @@ body::after {
   background: #a82f2f;
 }
 
+@media (max-width: 1200px) {
+  .nfs-editor-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .nfs-editor-toolbar {
+    justify-content: flex-start;
+  }
+}
 @media (max-width: 960px) {
   body::before,
   body::after {
@@ -581,11 +596,8 @@ body::after {
     position: static;
     display: flex;
     flex-direction: column;
-    margin: 0 0 20px;
-    padding: 0;
-  }
-  .nfs-editor-toolbar {
-    justify-content: flex-start;
+    align-items: stretch;
+    padding: 18px;
   }
 }
 @media (max-width: 760px) {
@@ -723,9 +735,6 @@ body::after {
 .nfs-rule-item.is-active {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 var(--accent);
-}
-.nfs-editor-header {
-  border-bottom: 1px solid var(--line);
 }
 .nfs-section {
   box-shadow:
