@@ -12,13 +12,13 @@ export function createPageRuntimeSettings(state: AppState, pageHost: string): Pa
             id: rule.id,
             match: rule.match,
             responseType: rule.responseType,
-            actions: rule.actions.map((action) => resolveAction(action, state.presets)),
+            actions: rule.actions.map((action) => resolveActionPresets(action, state.presets)),
           }))
       : [],
   };
 }
 
-function resolveAction(action: Action, presets: Record<string, string>): Action {
+export function resolveActionPresets(action: Action, presets: Record<string, string>): Action {
   if (action.type === 'replace') {
     return { ...action, value: resolvePresetValue(action.value, presets) ?? null };
   }

@@ -112,6 +112,7 @@ export interface ValidationResult {
 
 export interface ImportResult {
   rules: Rule[];
+  presets: Record<string, string>;
   errors: string[];
 }
 
@@ -215,15 +216,35 @@ export function validateRule(rule: Rule, presets: Record<string, string> = {}): 
 
 export function parseRulesImport(text: string): ImportResult {
   try {
-    const input: unknown = JSON.parse(text);
+    const input: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     const candidates = Array.isArray(input)
       ? input
       : isRecord(input) && input.format === RULES_EXPORT_FORMAT && Array.isArray(input.rules)
         ? input.rules
-        : [];
+        : null;
 
-    if (candidates.length === 0) {
-      return { rules: [], errors: ['The file does not contain a NeoFetchSpy rule list.'] };
+    if (!candidates) {
+      return {
+        rules: [],
+        presets: {},
+        errors: ['The file does not contain a NeoFetchSpy rule list.'],
+      };
+    }
+    if (isRecord(input) && input.version !== undefined && input.version !== APP_SCHEMA_VERSION) {
+      return { rules: [], presets: {}, errors: ['Unsupported rules export version.'] };
+    }
+    const parsedPresets = stringMapSchema.safeParse(
+      isRecord(input) && Object.hasOwn(input, 'presets') ? input.presets : {},
+    );
+    if (!parsedPresets.success) {
+      return {
+        rules: [],
+        presets: {},
+        errors: ['Invalid presets: expected an object with string values.'],
+      };
+    }
+    if (candidates.length === 0 && Object.keys(parsedPresets.data).length === 0) {
+      return { rules: [], presets: {}, errors: ['The file contains no rules or presets.'] };
     }
 
     const rules: Rule[] = [];
@@ -236,19 +257,20 @@ export function parseRulesImport(text: string): ImportResult {
       }
       rules.push(normalizeRule(parsed.data));
     });
-    return { rules, errors };
+    return { rules, presets: parsedPresets.data, errors };
   } catch {
-    return { rules: [], errors: ['Invalid JSON.'] };
+    return { rules: [], presets: {}, errors: ['Invalid JSON.'] };
   }
 }
 
-export function createRulesExport(rules: Rule[]): string {
+export function createRulesExport(rules: Rule[], presets: Record<string, string> = {}): string {
   return JSON.stringify(
     {
       format: RULES_EXPORT_FORMAT,
       version: APP_SCHEMA_VERSION,
       exportedAt: Date.now(),
       rules,
+      presets,
     },
     null,
     2,

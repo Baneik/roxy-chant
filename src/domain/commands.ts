@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolveActionPresets } from './runtime';
 import { type AppState, createRule, normalizeRule, ruleSchema, validateRule } from './schema';
 
 // Commands describe intent. Only the background service reads and writes the latest state.
@@ -16,7 +17,18 @@ export const stateCommandSchema = z.discriminatedUnion('type', [
     id: z.string(),
     offset: z.union([z.literal(-1), z.literal(1)]),
   }),
-  z.object({ type: z.literal('import-rules'), rules: z.array(ruleSchema).min(1) }),
+  z
+    .object({
+      type: z.literal('import-rules'),
+      rules: z.array(ruleSchema),
+      presets: z.record(z.string(), z.string()).optional(),
+    })
+    .refine(
+      (command) => command.rules.length > 0 || Object.keys(command.presets ?? {}).length > 0,
+      {
+        message: 'The import contains no rules or presets.',
+      },
+    ),
   z.object({
     type: z.literal('presets'),
     presets: z.record(z.string(), z.string()),
@@ -63,6 +75,7 @@ export function applyStateCommand(
     return { ...next, presets: command.presets, presetsUpdatedAt: now };
   }
   if (command.type === 'import-rules') {
+    const { presets, references } = mergeImportedPresets(current.presets, command.presets ?? {});
     const ids = new Set([
       ...current.rules.map((rule) => rule.id),
       ...Object.keys(current.deletedRuleIds),
@@ -70,9 +83,21 @@ export function applyStateCommand(
     const imported = command.rules.map((rule) => {
       const id = ids.has(rule.id) ? createRule(now).id : rule.id;
       ids.add(id);
-      return normalizeRule({ ...rule, id, createdAt: now, updatedAt: now });
+      return normalizeRule({
+        ...rule,
+        id,
+        actions: rule.actions.map((action) => resolveActionPresets(action, references)),
+        createdAt: now,
+        updatedAt: now,
+      });
     });
-    return { ...next, rules: [...current.rules, ...imported], ruleOrderUpdatedAt: now };
+    return {
+      ...next,
+      rules: [...current.rules, ...imported],
+      ruleOrderUpdatedAt: imported.length ? now : current.ruleOrderUpdatedAt,
+      presets,
+      presetsUpdatedAt: presets === current.presets ? current.presetsUpdatedAt : now,
+    };
   }
   if (command.type === 'add-rule' || command.type === 'save-rule') {
     const validation = validateRule(command.rule, current.presets);
@@ -125,4 +150,27 @@ export function applyStateCommand(
   rules.splice(target, 0, rule);
   next = { ...next, rules, ruleOrderUpdatedAt: now };
   return next;
+}
+
+function mergeImportedPresets(current: Record<string, string>, incoming: Record<string, string>) {
+  const reserved = new Set([...Object.keys(current), ...Object.keys(incoming)]);
+  const additions = new Map<string, string>();
+  const references = new Map<string, string>();
+  for (const [name, value] of Object.entries(incoming)) {
+    let target = name;
+    if (Object.hasOwn(current, name)) {
+      if (current[name] === value) continue;
+      // Reserve incoming names too, so a renamed preset cannot shadow another imported preset.
+      let suffix = 2;
+      while (reserved.has(`${name}_${suffix}`)) suffix += 1;
+      target = `${name}_${suffix}`;
+      references.set(name, `$${target}`);
+    }
+    reserved.add(target);
+    additions.set(target, value);
+  }
+  return {
+    presets: additions.size ? { ...current, ...Object.fromEntries(additions) } : current,
+    references: Object.fromEntries(references),
+  };
 }

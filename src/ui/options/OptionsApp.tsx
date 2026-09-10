@@ -28,6 +28,7 @@ export function OptionsApp(): JSX.Element {
   const [draft, setDraft] = useState<Rule | null>(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [settingsGeneration, setSettingsGeneration] = useState(0);
   const draftUpdatedAt = useRef<number | null>(null);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<{ message: string; error: boolean } | null>(null);
@@ -218,18 +219,33 @@ export function OptionsApp(): JSX.Element {
 
   const importRules = (file: File) =>
     attempt(async () => {
-      if (!confirmDraftNavigation()) return;
       const result = parseRulesImport(await file.text());
-      if (result.rules.length === 0) return notify(result.errors.join('; '), true);
-      const next = await dispatchCommand({ type: 'import-rules', rules: result.rules });
+      const presetCount = Object.keys(result.presets).length;
+      if (result.rules.length === 0 && presetCount === 0)
+        return notify(result.errors.join('; '), true);
+      const hasUnsavedChanges = view === 'settings' ? settingsDirty : draftDirty;
+      if (hasUnsavedChanges && !window.confirm(t('confirmDiscard'))) return;
+      const next = await dispatchCommand({
+        type: 'import-rules',
+        rules: result.rules,
+        presets: result.presets,
+      });
+      setDraft(null);
       setDraftDirty(false);
-      setView('rules');
+      setSettingsDirty(false);
+      setSettingsGeneration((generation) => generation + 1);
+      setView(result.rules.length ? 'rules' : 'settings');
       setSearch('');
-      setSelectedId(next.rules[next.rules.length - result.rules.length]?.id ?? null);
+      if (result.rules.length)
+        setSelectedId(next.rules[next.rules.length - result.rules.length]?.id ?? null);
       notify(
         result.errors.length
-          ? t('importPartial', { count: result.rules.length, failed: result.errors.length })
-          : t('importComplete', { count: result.rules.length }),
+          ? t('importPartial', {
+              count: result.rules.length,
+              presets: presetCount,
+              failed: result.errors.length,
+            })
+          : t('importComplete', { count: result.rules.length, presets: presetCount }),
       );
     });
 
@@ -238,7 +254,7 @@ export function OptionsApp(): JSX.Element {
       const current = await loadAppState();
       downloadText(
         `roxy-chant-rules-${new Date().toISOString().slice(0, 10)}.json`,
-        createRulesExport(current.rules),
+        createRulesExport(current.rules, current.presets),
       );
       notify(t('exportComplete'));
     });
@@ -366,6 +382,7 @@ export function OptionsApp(): JSX.Element {
       <main class="nfs-main-pane">
         {view === 'settings' ? (
           <SettingsPanel
+            key={settingsGeneration}
             state={storedState}
             config={webDavConfig}
             language={language}
