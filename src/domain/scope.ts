@@ -3,8 +3,8 @@ import type { Rule } from './schema';
 export function parsePageHosts(text: string): string[] | undefined {
   const hosts = text
     .split(/[\s,]+/)
-    .map((host) => normalizeHostPattern(host) ?? host.trim().toLowerCase())
-    .filter((value): value is string => value !== null);
+    .filter((host) => host.length > 0)
+    .map((host) => normalizeHostPattern(host) ?? host.trim().toLowerCase());
   const unique = [...new Set(hosts)];
   return unique.length > 0 ? unique : undefined;
 }

@@ -3,11 +3,15 @@ import { formatPageHosts, parsePageHosts, ruleAppliesToHost } from '../src/domai
 
 describe('page host scope', () => {
   it('normalizes host lists', () => {
-    expect(parsePageHosts('Example.com, *.Example.com\nexample.com')).toEqual([
+    expect(parsePageHosts(', Example.com, *.Example.com\nexample.com, ')).toEqual([
       'example.com',
       '*.example.com',
     ]);
     expect(formatPageHosts(['example.com', '*.example.com'])).toBe('example.com, *.example.com');
+  });
+
+  it.each(['', ' \t ', ' ,\t,\n'])('treats %j as unrestricted', (input) => {
+    expect(parsePageHosts(input)).toBeUndefined();
   });
 
   it('matches an apex host and subdomains for wildcard scopes', () => {
