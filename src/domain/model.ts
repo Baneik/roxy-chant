@@ -32,3 +32,7 @@ export const filterOperators = [
 export function operatorNeedsValue(operator: string): boolean {
   return operator.startsWith('text_') || operator.startsWith('number_');
 }
+
+export function normalizeHeaderName(key: string): string {
+  return key.trim().toLowerCase();
+}

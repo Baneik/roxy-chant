@@ -4,16 +4,30 @@ import type { Translator } from '../i18n';
 import { Button, IconButton } from './Primitives';
 
 type Row = { id: string; key: string; value: string };
+const trimKey = (key: string) => key.trim();
 const toRows = (value: Record<string, string> | undefined): Row[] =>
   Object.entries(value ?? {}).map(([key, value]) => ({ id: crypto.randomUUID(), key, value }));
+
+function invalidKeys(rows: Row[], normalize: (key: string) => string) {
+  const seen = new Set<string>();
+  const invalid = new Set<string>();
+  for (const row of rows) {
+    const key = normalize(row.key);
+    if (!key || seen.has(key)) invalid.add(key);
+    seen.add(key);
+  }
+  return invalid;
+}
 
 export function KeyValueEditor({
   value,
   onChange,
+  normalizeKey = trimKey,
   t,
 }: {
   value: Record<string, string> | undefined;
   onChange: (value: Record<string, string> | undefined) => void;
+  normalizeKey?: (key: string) => string;
   t: Translator;
 }): JSX.Element {
   const [rows, setRows] = useState(() => toRows(value));
@@ -27,18 +41,19 @@ export function KeyValueEditor({
   }, [value]);
   useLayoutEffect(() => {
     const inputs = root.current?.querySelectorAll<HTMLInputElement>('input[data-key]');
+    const errors = invalidKeys(rows, normalizeKey);
     rows.forEach((row, index) => {
-      const duplicate = rows.some(
-        (other) => other.id !== row.id && other.key.trim() === row.key.trim(),
-      );
-      const invalid = !row.key.trim() || duplicate;
+      const invalid = errors.has(normalizeKey(row.key));
       inputs?.[index]?.setCustomValidity(invalid ? t('invalidKey') : '');
       inputs?.[index]?.setAttribute('aria-invalid', String(invalid));
     });
-  }, [rows, t]);
+  }, [rows, normalizeKey, t]);
   const publish = (next: Row[]) => {
     setRows(next);
-    const entries = next.filter((row) => row.key.trim()).map((row) => [row.key.trim(), row.value]);
+    // Keep incomplete edits in the rows. Mark the draft dirty without dropping
+    // a value or collapsing duplicate keys in the parent's last valid map.
+    if (invalidKeys(next, normalizeKey).size) return onChange(value);
+    const entries = next.map((row) => [row.key.trim(), row.value]);
     const result = entries.length ? Object.fromEntries(entries) : undefined;
     emitted.current = JSON.stringify(result);
     onChange(result);
@@ -85,7 +100,7 @@ export function KeyValueEditor({
         icon="+"
         onClick={() => {
           let index = rows.length + 1;
-          while (rows.some((row) => row.key === `parameter${index}`)) index += 1;
+          while (rows.some((row) => normalizeKey(row.key) === `parameter${index}`)) index += 1;
           publish([...rows, { id: crypto.randomUUID(), key: `parameter${index}`, value: '' }]);
         }}
       >

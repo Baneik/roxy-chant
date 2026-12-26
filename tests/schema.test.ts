@@ -34,6 +34,18 @@ describe('configuration schema', () => {
     expect(normalized.match.query).toBeUndefined();
   });
 
+  it('rejects colliding header names before saving or importing, while preserving case-sensitive fields', () => {
+    const base = createRule();
+    const fields = { 'X-Test': 'first', 'x-test': 'second' };
+    const other = { ...base, match: { ...base.match, query: fields, postForm: fields } };
+    const invalid = { ...base, match: { ...base.match, headers: fields } };
+    expect(validateRule(invalid).valid).toBe(false);
+    expect(validateRule(other).valid).toBe(true);
+    const parsed = parseRulesImport(createRulesExport([invalid, other]));
+    expect(parsed.errors).toHaveLength(1);
+    expect(parsed.rules).toEqual([normalizeRule(other)]);
+  });
+
   it('validates preset references and regular expressions', () => {
     const rule = createRule();
     rule.actions = [

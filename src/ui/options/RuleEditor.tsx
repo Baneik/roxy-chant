@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { normalizeHeaderName } from '../../domain/model';
 import { type Action, httpMethods, type Rule } from '../../domain/schema';
 import { formatPageHosts, parsePageHosts } from '../../domain/scope';
 import { ActionEditor, defaultAction } from '../components/ActionEditor';
@@ -184,6 +185,7 @@ export function RuleEditor({
             <h3>{t('headers')}</h3>
             <KeyValueEditor
               value={rule.match.headers}
+              normalizeKey={normalizeHeaderName}
               onChange={(headers) => onChange({ ...rule, match: { ...rule.match, headers } })}
               t={t}
             />

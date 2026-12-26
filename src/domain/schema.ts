@@ -7,7 +7,13 @@ export const RULES_EXPORT_FORMAT = 'neofetchspy-rules' as const;
 
 export { filterOperators, httpMethods, responseKinds } from './model';
 
-import { filterOperators, httpMethods, operatorNeedsValue, responseKinds } from './model';
+import {
+  filterOperators,
+  httpMethods,
+  normalizeHeaderName,
+  operatorNeedsValue,
+  responseKinds,
+} from './model';
 
 const jsonPrimitiveSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
 export type JsonValue =
@@ -77,6 +83,14 @@ const storedRuleSchema = z.object({
 });
 
 export const ruleSchema = storedRuleSchema.superRefine((rule, context) => {
+  const headers = Object.keys(rule.match.headers ?? {}).map(normalizeHeaderName);
+  if (new Set(headers).size !== headers.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['match', 'headers'],
+      message: 'Header names must be unique regardless of case.',
+    });
+  }
   rule.actions.forEach((action, index) => {
     if (
       action.type === 'filter' &&
@@ -299,7 +313,7 @@ export function normalizeRule(rule: Rule): Rule {
     if (!input) return undefined;
     const entries = Object.entries(input)
       .map(
-        ([key, value]) => [lowercaseKeys ? key.trim().toLowerCase() : key.trim(), value] as const,
+        ([key, value]) => [lowercaseKeys ? normalizeHeaderName(key) : key.trim(), value] as const,
       )
       .filter(([key]) => key.length > 0);
     return entries.length > 0 ? Object.fromEntries(entries) : undefined;
