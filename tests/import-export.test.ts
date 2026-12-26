@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { applyStateCommand, StateConflictError, stateCommandSchema } from '../src/domain/commands';
 import { mergeAppStates } from '../src/domain/merge';
-import { createPageRuntimeSettings } from '../src/domain/runtime';
+import { createPageRuntimeSettings, isPageRuntimeSettings } from '../src/domain/runtime';
 import {
   type AppState,
   createDefaultState,
   createRule,
   createRulesExport,
   normalizeRule,
+  parseAppState,
   parseRulesImport,
   type Rule,
+  validateRule,
 } from '../src/domain/schema';
+import { applyActions } from '../src/domain/transform';
 import { StateRepository } from '../src/infrastructure/state-repository';
 
 const importFile = (state: AppState, text: string, now = 100) => {
@@ -51,6 +54,59 @@ const presetRule = (): Rule => ({
 });
 
 describe('rule and preset file transfer', () => {
+  it.each(['text_equals', 'number_gt'] as const)(
+    'rejects missing %s operands individually and isolates old saved rules',
+    (operator) => {
+      const bad: Rule = {
+        ...createRule(),
+        actions: [
+          { type: 'filter', iterablePath: '$.items', condition: { field: 'id', operator } },
+        ],
+      };
+      const good = createRule();
+      const rules = [bad, good];
+      const parsed = parseRulesImport(createRulesExport(rules));
+      expect(parsed.errors).toHaveLength(1);
+      expect(parsed.rules.map((rule) => rule.id)).toEqual([good.id]);
+      expect(stateCommandSchema.safeParse({ type: 'import-rules', rules }).success).toBe(false);
+      const existing = parseAppState({ ...createDefaultState(), rules });
+      expect(existing.rules).toHaveLength(2);
+      const runtime = createPageRuntimeSettings(existing, 'example.com');
+      expect(isPageRuntimeSettings(runtime)).toBe(true);
+      expect(runtime.rules.map((rule) => rule.id)).toEqual([good.id]);
+    },
+  );
+
+  it.each(['$1', '$2-$1', '$01', '$<word>', '$&', '$$', "$'", '$`'])(
+    'keeps JS replacement %s through validation and import collisions',
+    (replacement) => {
+      const rule: Rule = {
+        ...createRule(),
+        actions: [{ type: 'regex', pattern: '(?<word>foo)(bar)', flags: 'g', replacement }],
+      };
+      expect(validateRule(rule).valid).toBe(true);
+      const name = replacement.slice(1);
+      const state = importFile(
+        { ...createDefaultState(), presets: { [name]: 'local' } },
+        createRulesExport([rule], { [name]: 'imported' }),
+      );
+      const actions = createPageRuntimeSettings(state, 'example.com').rules[0]?.actions ?? [];
+      expect(actions).toEqual(rule.actions);
+      expect(applyActions('foobar', actions, 'text').value).toBe(
+        'foobar'.replace(/(?<word>foo)(bar)/g, replacement),
+      );
+    },
+  );
+
+  it('still validates missing named presets in regex replacements', () => {
+    expect(
+      validateRule({
+        ...createRule(),
+        actions: [{ type: 'regex', pattern: 'a', flags: 'g', replacement: '$missing' }],
+      }).valid,
+    ).toBe(false);
+  });
+
   it('round-trips all rules and saved presets without changing runtime behavior', () => {
     const source = {
       ...createDefaultState(10),

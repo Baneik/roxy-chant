@@ -28,3 +28,7 @@ export const filterOperators = [
   'number_lt',
   'number_lte',
 ] as const;
+
+export function operatorNeedsValue(operator: string): boolean {
+  return operator.startsWith('text_') || operator.startsWith('number_');
+}

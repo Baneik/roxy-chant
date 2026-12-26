@@ -1,4 +1,4 @@
-import { filterOperators, httpMethods } from './model';
+import { filterOperators, httpMethods, operatorNeedsValue } from './model';
 import type { Action, PageRuntimeSettings, RuntimeRule } from './schema';
 
 export function isPageRuntimeSettings(value: unknown): value is PageRuntimeSettings {
@@ -8,7 +8,7 @@ export function isPageRuntimeSettings(value: unknown): value is PageRuntimeSetti
   return Array.isArray(value.rules) && value.rules.every(isRuntimeRule);
 }
 
-function isRuntimeRule(value: unknown): value is RuntimeRule {
+export function isRuntimeRule(value: unknown): value is RuntimeRule {
   if (!isRecord(value) || typeof value.id !== 'string' || !isRecord(value.match)) return false;
   if (
     typeof value.match.url !== 'string' ||
@@ -50,9 +50,8 @@ function isAction(value: unknown): value is Action {
 function isFilterCondition(value: unknown): boolean {
   if (!isRecord(value) || !isNonEmptyString(value.field)) return false;
   if (!filterOperators.includes(value.operator as (typeof filterOperators)[number])) return false;
-  const operator = String(value.operator);
-  return !operator.startsWith('text_') && !operator.startsWith('number_')
-    ? value.value === undefined || isJsonValue(value.value)
+  return value.value === undefined
+    ? !operatorNeedsValue(String(value.operator))
     : isJsonValue(value.value);
 }
 

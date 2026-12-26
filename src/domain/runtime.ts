@@ -1,4 +1,11 @@
-import { type Action, type AppState, type PageRuntimeSettings, resolvePresetValue } from './schema';
+import { isRuntimeRule } from './runtime-validation';
+import {
+  type Action,
+  type AppState,
+  type PageRuntimeSettings,
+  resolvePresetValue,
+  resolveRegexReplacement,
+} from './schema';
 import { ruleAppliesToHost } from './scope';
 
 export function createPageRuntimeSettings(state: AppState, pageHost: string): PageRuntimeSettings {
@@ -14,6 +21,7 @@ export function createPageRuntimeSettings(state: AppState, pageHost: string): Pa
             responseType: rule.responseType,
             actions: rule.actions.map((action) => resolveActionPresets(action, state.presets)),
           }))
+          .filter(isRuntimeRule)
       : [],
   };
 }
@@ -36,7 +44,7 @@ export function resolveActionPresets(action: Action, presets: Record<string, str
     return {
       ...action,
       pattern: String(resolvePresetValue(action.pattern, presets) ?? ''),
-      replacement: String(resolvePresetValue(action.replacement, presets) ?? ''),
+      replacement: String(resolveRegexReplacement(action.replacement, presets).value ?? ''),
     };
   }
   return action;

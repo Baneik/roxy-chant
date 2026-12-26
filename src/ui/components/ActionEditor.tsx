@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { operatorNeedsValue } from '../../domain/model';
 import { type Action, type FilterOperator, filterOperators } from '../../domain/schema';
 import type { Translator } from '../i18n';
 import { JsonValueInput } from './JsonValueInput';
@@ -116,9 +117,7 @@ function renderFields(
       </>
     );
   }
-  const needsValue =
-    action.condition.operator.startsWith('text_') ||
-    action.condition.operator.startsWith('number_');
+  const needsValue = operatorNeedsValue(action.condition.operator);
   return (
     <>
       <Field label={t('arrayPath')}>
@@ -144,10 +143,9 @@ function renderFields(
           onChange={(operator) => {
             onChange({
               ...action,
-              condition:
-                operator.startsWith('text_') || operator.startsWith('number_')
-                  ? { ...action.condition, operator, value: action.condition.value ?? '' }
-                  : { field: action.condition.field, operator },
+              condition: operatorNeedsValue(operator)
+                ? { ...action.condition, operator, value: action.condition.value ?? '' }
+                : { field: action.condition.field, operator },
             });
           }}
           options={filterOperators.map((operator) => ({

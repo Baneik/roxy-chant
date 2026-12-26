@@ -7,7 +7,7 @@ export const RULES_EXPORT_FORMAT = 'neofetchspy-rules' as const;
 
 export { filterOperators, httpMethods, responseKinds } from './model';
 
-import { filterOperators, httpMethods, responseKinds } from './model';
+import { filterOperators, httpMethods, operatorNeedsValue, responseKinds } from './model';
 
 const jsonPrimitiveSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
 export type JsonValue =
@@ -53,7 +53,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-export const ruleSchema = z.object({
+// Keep previously accepted rules readable so the user can repair them individually.
+const storedRuleSchema = z.object({
   id: z.string().trim().min(1),
   name: z.string().trim().min(1),
   enabled: z.boolean(),
@@ -75,12 +76,28 @@ export const ruleSchema = z.object({
   updatedAt: z.number().int().nonnegative(),
 });
 
+export const ruleSchema = storedRuleSchema.superRefine((rule, context) => {
+  rule.actions.forEach((action, index) => {
+    if (
+      action.type === 'filter' &&
+      operatorNeedsValue(action.condition.operator) &&
+      action.condition.value === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['actions', index, 'condition', 'value'],
+        message: 'The selected condition requires a value.',
+      });
+    }
+  });
+});
+
 export const appStateSchema = z.object({
   schemaVersion: z.literal(APP_SCHEMA_VERSION),
   enabled: z.boolean(),
   debug: z.boolean(),
   settingsUpdatedAt: z.number().int().nonnegative(),
-  rules: z.array(ruleSchema),
+  rules: z.array(storedRuleSchema),
   ruleOrderUpdatedAt: z.number().int().nonnegative(),
   deletedRuleIds: z.record(z.string(), z.number().int().nonnegative()),
   presets: stringMapSchema,
@@ -174,7 +191,7 @@ export function validateRule(rule: Rule, presets: Record<string, string> = {}): 
     const prefix = `Action ${index + 1}`;
     if (action.type === 'regex') {
       const pattern = resolvePreset(action.pattern, presets);
-      const replacement = resolvePreset(action.replacement, presets);
+      const replacement = resolveRegexReplacement(action.replacement, presets);
       if (pattern.missing) errors.push(`${prefix}: preset not found: ${pattern.name}`);
       if (replacement.missing) errors.push(`${prefix}: preset not found: ${replacement.name}`);
       if (!pattern.missing) {
@@ -195,9 +212,6 @@ export function validateRule(rule: Rule, presets: Record<string, string> = {}): 
       const { operator, value } = action.condition;
       const resolved = resolvePreset(value, presets);
       if (resolved.missing) errors.push(`${prefix}: preset not found: ${resolved.name}`);
-      if (operatorNeedsValue(operator) && value === undefined) {
-        errors.push(`${prefix}: the selected condition requires a value`);
-      }
       if (operator === 'text_regex' && !resolved.missing) {
         try {
           new RegExp(String(resolved.value ?? ''));
@@ -337,8 +351,13 @@ function resolvePreset(
     : { value, missing: true, name };
 }
 
-function operatorNeedsValue(operator: FilterOperator): boolean {
-  return operator.startsWith('text_') || operator.startsWith('number_');
+export function resolveRegexReplacement(
+  value: string,
+  presets: Record<string, string>,
+): ReturnType<typeof resolvePreset> {
+  // JS substitutions take precedence over similarly named presets, also during import.
+  if (/^\$(?:[1-9$&'`]|0[1-9]|<[^>]+>)/.test(value)) return { value, missing: false };
+  return resolvePreset(value, presets);
 }
 
 function toFiniteNumber(value: unknown): number | null {
