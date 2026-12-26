@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRuleIndex, inspectRequest, matchWildcard } from '../src/domain/matching';
 import type { RuntimeRule } from '../src/domain/schema';
 
@@ -13,6 +13,61 @@ function runtimeRule(overrides: Partial<RuntimeRule> = {}): RuntimeRule {
 }
 
 describe('request matching', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses the current document base at selection time unless explicitly pinned', async () => {
+    const doc = { baseURI: 'https://api.example.com/one/' };
+    vi.stubGlobal('document', doc);
+    const rules = [runtimeRule()];
+    const index = createRuleIndex(rules);
+    const pinned = createRuleIndex(rules, doc.baseURI);
+    doc.baseURI = 'https://api.example.com/two/';
+    expect((await index.select('data'))?.request.url).toBe('https://api.example.com/two/data');
+    expect((await pinned.select('data'))?.request.url).toBe('https://api.example.com/one/data');
+  });
+
+  it.each(['params', 'blob', 'string', 'bytes'] as const)(
+    'matches equivalent %s forms with inferred or replaced headers',
+    async (kind) => {
+      const url = 'https://api.example.com/submit';
+      const type = 'application/x-www-form-urlencoded';
+      const headers = { 'content-type': type };
+      const body =
+        kind === 'params'
+          ? new URLSearchParams({ k: 'v' })
+          : kind === 'blob'
+            ? new Blob(['k=v'], { type })
+            : kind === 'bytes'
+              ? new TextEncoder().encode('k=v')
+              : 'k=v';
+      const init = {
+        method: 'POST',
+        body,
+        ...(kind === 'bytes' || kind === 'string' ? { headers } : {}),
+      };
+      const rule = runtimeRule({
+        match: {
+          url,
+          method: 'POST',
+          headers: { 'content-type': `${type}*` },
+          postForm: { k: 'v' },
+        },
+      });
+      const index = createRuleIndex([rule, runtimeRule({ id: 'fallback' })]);
+      const request = new Request(url, init);
+      expect((await index.select(url, init))?.rule.id).toBe(rule.id);
+      expect((await index.select(request))?.rule.id).toBe(rule.id);
+      expect(
+        (await index.select(new Request(url, { method: 'POST', body: 'k=v' }), { headers }))?.rule
+          .id,
+      ).toBe(rule.id);
+      expect(
+        (await index.select(request, { headers: { 'content-type': 'text/plain' } }))?.rule.id,
+      ).toBe('fallback');
+      expect(request.bodyUsed).toBe(false);
+    },
+  );
+
   it('supports case-insensitive wildcard URLs and escaped punctuation', () => {
     expect(
       matchWildcard('https://example.com/v?/items.json', 'HTTPS://EXAMPLE.COM/v1/items.json'),

@@ -13,6 +13,80 @@ const rule = () => ({
 });
 
 describe('fetch lifecycle boundaries', () => {
+  it('matches the actual multipart boundary without reading the upload stream', async () => {
+    const body = new FormData();
+    body.set('scene', 'feed');
+    const ruleIndex = createRuleIndex([
+      {
+        ...rule(),
+        match: {
+          url: '*',
+          method: 'POST',
+          headers: { 'content-type': 'multipart/form-data; boundary=*' },
+          postForm: { scene: 'feed' },
+        },
+      },
+    ]);
+    const response = await interceptFetch(
+      async (input, init) => {
+        const request = new Request(input, init);
+        expect((await request.formData()).get('scene')).toBe('feed');
+        return new Response('{"secret":1}');
+      },
+      'https://example.com/upload',
+      { method: 'POST', body },
+      { ruleIndex },
+    );
+    expect(await response.json()).toEqual({});
+  });
+
+  it.each(['hit', 'miss', 'startup'] as const)(
+    'preserves single-use headers for a %s',
+    async (scenario) => {
+      const url = 'https://api.example.com/data';
+      const headers = new Map([['x-test', 'value']]).entries() as unknown as HeadersInit;
+      const base = createRuleIndex([
+        {
+          ...rule(),
+          match: {
+            url: scenario === 'miss' ? '*/other' : '*',
+            method: 'POST',
+            headers: { 'x-test': 'value' },
+          },
+        },
+      ]);
+      const ruleIndex =
+        scenario === 'startup' ? createDeferredRuleIndex(Promise.resolve(), () => base) : base;
+      const init = Object.assign(Object.create({ method: 'POST' }), { headers, body: 'payload' });
+      const response = await interceptFetch(
+        async (input, actual) => {
+          const sent = new Request(input, actual);
+          expect(sent.headers.get('x-test')).toBe('value');
+          expect(await sent.text()).toBe('payload');
+          return new Response('{"secret":1}');
+        },
+        url,
+        init,
+        { ruleIndex },
+      );
+      expect(await response.json()).toEqual(scenario === 'miss' ? { secret: 1 } : {});
+      expect(init.headers).toBe(headers);
+    },
+  );
+
+  it('resolves a startup URL before a pending route change', async () => {
+    const doc = { baseURI: 'https://example.com/a/' };
+    vi.stubGlobal('document', doc);
+    try {
+      const gate = createDeferredRuleIndex(Promise.resolve(), () => createRuleIndex([rule()]));
+      const pending = gate.select('data');
+      doc.baseURI = 'https://example.com/b/';
+      expect((await pending)?.request.url).toBe('https://example.com/a/data');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('returns the exact native promise when disabled or when metadata does not match', () => {
     const native = Promise.resolve(new Response('untouched'));
     const fetcher = vi.fn(() => native);

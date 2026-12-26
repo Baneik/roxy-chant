@@ -34,7 +34,7 @@ export interface RuleIndex {
   ): RuleSelection | null | Promise<RuleSelection | null>;
 }
 
-export function createRuleIndex(rules: RuntimeRule[], baseHref = currentBaseHref()): RuleIndex {
+export function createRuleIndex(rules: RuntimeRule[], baseHref?: string): RuleIndex {
   const compiled = rules.map(compileRule);
   return {
     size: compiled.length,
@@ -86,14 +86,21 @@ export function inspectRequest(
     query[key] = value;
   });
 
+  const headers = headersToRecord(init?.headers === undefined ? request?.headers : init.headers);
+  const body = init?.body;
+  if (body != null && !Object.hasOwn(headers, 'content-type')) {
+    // Fetch adds these after applying the caller's replacement headers.
+    if (body instanceof URLSearchParams)
+      headers['content-type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+    else if (body instanceof Blob && body.type) headers['content-type'] = body.type;
+    else if (typeof body === 'string') headers['content-type'] = 'text/plain;charset=UTF-8';
+    else if (body instanceof FormData) headers['content-type'] = 'multipart/form-data';
+  }
   return {
     url: parsedUrl?.href ?? url,
     method: (init?.method ?? request?.method ?? 'GET').toUpperCase(),
     query,
-    headers:
-      init?.headers === undefined
-        ? headersToRecord(request?.headers)
-        : headersToRecord(init.headers),
+    headers,
     postForm: {},
   };
 }
@@ -103,7 +110,8 @@ export function headersToRecord(
 ): Record<string, string> {
   const result: Record<string, string> = Object.create(null);
   if (!headers) return result;
-  new Headers(headers).forEach((value, key) => {
+  const values = headers instanceof Headers ? headers : new Headers(headers);
+  values.forEach((value, key) => {
     result[key.toLowerCase()] = value;
   });
   return result;
@@ -163,38 +171,24 @@ async function readPostForm(
   init: RequestInit | undefined,
   headers: Record<string, string>,
 ): Promise<Record<string, string>> {
-  if (init?.body !== undefined && init.body !== null) {
-    return bodyToForm(init.body, headers);
-  }
-  if (!isRequest(input)) return {};
+  const type = headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
+  if (type !== 'application/x-www-form-urlencoded' && type !== 'multipart/form-data') return {};
   try {
-    return formDataToRecord(await input.clone().formData());
+    const body = init?.body;
+    if (body instanceof URLSearchParams && type === 'application/x-www-form-urlencoded')
+      return searchParamsToRecord(body);
+    if (body instanceof FormData && type === 'multipart/form-data') return formDataToRecord(body);
+    if (typeof body === 'string' && type === 'application/x-www-form-urlencoded')
+      return searchParamsToRecord(new URLSearchParams(body));
+    // Read only a separate branch. Request.formData() would use the original headers
+    // even when fetch(request, init) replaces them.
+    if (body instanceof ReadableStream) return {};
+    const source = body ?? (isRequest(input) ? input.clone().body : null);
+    if (!source) return {};
+    return formDataToRecord(await new Response(source, { headers }).formData());
   } catch {
     return {};
   }
-}
-
-async function bodyToForm(
-  body: BodyInit,
-  headers: Record<string, string>,
-): Promise<Record<string, string>> {
-  if (body instanceof URLSearchParams) return searchParamsToRecord(body);
-  if (body instanceof FormData) return formDataToRecord(body);
-  if (typeof body === 'string') return parseUrlEncoded(body, headers);
-  if (body instanceof Blob) return parseUrlEncoded(await body.text(), headers);
-  if (body instanceof ArrayBuffer) return parseUrlEncoded(new TextDecoder().decode(body), headers);
-  if (ArrayBuffer.isView(body)) {
-    return parseUrlEncoded(
-      new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)),
-      headers,
-    );
-  }
-  return {};
-}
-
-function parseUrlEncoded(text: string, headers: Record<string, string>): Record<string, string> {
-  if (!/\bapplication\/x-www-form-urlencoded\b/i.test(headers['content-type'] ?? '')) return {};
-  return searchParamsToRecord(new URLSearchParams(text));
 }
 
 function searchParamsToRecord(params: URLSearchParams): Record<string, string> {
@@ -213,7 +207,7 @@ function formDataToRecord(form: FormData): Record<string, string> {
   return result;
 }
 
-function normalizeUrl(value: string, baseHref: string): string {
+export function normalizeUrl(value: string, baseHref = currentBaseHref()): string {
   try {
     return new URL(value, baseHref).href;
   } catch {
@@ -234,5 +228,5 @@ function isRequest(input: RequestInfo | URL): input is Request {
 }
 
 function currentBaseHref(): string {
-  return globalThis.location?.href ?? 'http://localhost/';
+  return globalThis.document?.baseURI ?? globalThis.location?.href ?? 'http://localhost/';
 }

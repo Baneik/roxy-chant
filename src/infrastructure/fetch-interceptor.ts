@@ -14,9 +14,28 @@ export function interceptFetch(
   runtime: FetchRuntime,
 ): Promise<Response> {
   if (runtime.ruleIndex.size === 0) return realFetch(input, init);
+  let inspectionInit = init;
+  try {
+    if (init?.body instanceof FormData) {
+      // Only the native encoder knows the multipart boundary. Keep the original
+      // fields for matching without cloning and re-reading uploaded files.
+      input = new Request(input, init);
+      inspectionInit = { body: init.body };
+      init = undefined;
+    } else {
+      // Inspection and fetch must share entries from one-shot iterators.
+      const headers = init?.headers;
+      if (init && headers && !(headers instanceof Headers) && Symbol.iterator in headers) {
+        init = Object.create(init, { headers: { value: new Headers(headers) } });
+        inspectionInit = init;
+      }
+    }
+  } catch (error) {
+    return Promise.reject(error);
+  }
   let selection: RuleSelection | null | Promise<RuleSelection | null>;
   try {
-    selection = runtime.ruleIndex.select(input, init);
+    selection = runtime.ruleIndex.select(input, inspectionInit);
   } catch (error) {
     runtime.debug?.('request inspection failed', error);
     return realFetch(input, init);
