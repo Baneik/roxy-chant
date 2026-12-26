@@ -18,11 +18,10 @@ export class WebDavConflictError extends Error {
 }
 
 export class WebDavClient {
-  private readonly fetcher: typeof fetch;
-
-  constructor(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)) {
-    this.fetcher = fetcher;
-  }
+  constructor(
+    private readonly fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
+    private readonly signal?: AbortSignal,
+  ) {}
 
   async download(config: WebDavConfig): Promise<DownloadedWebDavDocument | null> {
     const response = await this.request(config, remoteUrl(config), { method: 'GET' });
@@ -100,10 +99,15 @@ export class WebDavClient {
   }
 
   private request(config: WebDavConfig, url: string, init: RequestInit): Promise<Response> {
+    const timeout = AbortSignal.timeout(15_000);
+    // Still clean up a connection test file created before a settings change.
+    const signal =
+      this.signal && init.method !== 'DELETE' ? AbortSignal.any([this.signal, timeout]) : timeout;
+    signal.throwIfAborted();
     return this.fetcher(url, {
       ...init,
       cache: 'no-store',
-      signal: AbortSignal.timeout(15_000),
+      signal,
       headers: {
         ...authorizationHeaders(config),
         ...(init.headers ?? {}),

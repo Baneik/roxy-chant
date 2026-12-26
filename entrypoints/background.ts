@@ -37,7 +37,8 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/')))
       return undefined;
-    if (isWebDavActionMessage(message)) return ready.then(() => runWebDavAction(message.action));
+    if (isWebDavActionMessage(message))
+      return ready.then(() => runWebDavAction(message.action, message.settingsRevision));
     if (!message || typeof message !== 'object' || !('type' in message)) return undefined;
     if (message.type !== 'roxy-chant:command' && message.type !== 'roxy-chant:webdav-preferences')
       return undefined;

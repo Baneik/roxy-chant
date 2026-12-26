@@ -4,6 +4,7 @@ import type { WebDavAction, WebDavSyncResult } from '../domain/webdav';
 export interface WebDavActionMessage {
   type: 'neofetchspy:webdav';
   action: WebDavAction;
+  settingsRevision: number;
 }
 
 export function isWebDavActionMessage(value: unknown): value is WebDavActionMessage {
@@ -11,6 +12,7 @@ export function isWebDavActionMessage(value: unknown): value is WebDavActionMess
   const candidate = value as Partial<WebDavActionMessage>;
   return (
     candidate.type === 'neofetchspy:webdav' &&
+    Number.isSafeInteger(candidate.settingsRevision) &&
     (candidate.action === 'test' ||
       candidate.action === 'upload' ||
       candidate.action === 'pull' ||
@@ -18,10 +20,14 @@ export function isWebDavActionMessage(value: unknown): value is WebDavActionMess
   );
 }
 
-export async function requestWebDavAction(action: WebDavAction): Promise<WebDavSyncResult> {
+export async function requestWebDavAction(
+  action: WebDavAction,
+  settingsRevision: number,
+): Promise<WebDavSyncResult> {
   const response: unknown = await browser.runtime.sendMessage({
     type: 'neofetchspy:webdav',
     action,
+    settingsRevision,
   } satisfies WebDavActionMessage);
   if (isWebDavSyncResult(response)) return response;
   return {

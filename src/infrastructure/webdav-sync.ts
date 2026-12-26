@@ -8,49 +8,61 @@ import {
 import { loadAppState, updateAppState } from './app-storage';
 import { SerialTaskQueue } from './task-queue';
 import { WebDavClient, WebDavConflictError } from './webdav-client';
-import { loadWebDavConfig, sameWebDavEndpoint, updateWebDavConfig } from './webdav-storage';
+import {
+  loadWebDavConfig,
+  SETTINGS_CHANGED,
+  sameWebDavSettings,
+  updateWebDavConfig,
+  withCurrentWebDavConfig,
+} from './webdav-storage';
 
 const syncQueue = new SerialTaskQueue();
 
-export function runWebDavAction(action: WebDavAction): Promise<WebDavSyncResult> {
-  return syncQueue.run(() =>
-    execute(action).catch((error: unknown) => ({
-      ok: false,
-      action,
-      message: errorMessage(error),
-    })),
-  );
+export async function runWebDavAction(
+  action: WebDavAction,
+  expectedRevision?: number,
+): Promise<WebDavSyncResult> {
+  try {
+    const config = await loadWebDavConfig();
+    if (expectedRevision !== undefined && expectedRevision !== config.settingsRevision)
+      throw new Error(SETTINGS_CHANGED);
+    return await syncQueue.run(() => execute(action, config));
+  } catch (error) {
+    return { ok: false, action, message: errorMessage(error) };
+  }
 }
 
-async function execute(action: WebDavAction): Promise<WebDavSyncResult> {
-  const config = await loadWebDavConfig();
+async function execute(action: WebDavAction, config: WebDavConfig): Promise<WebDavSyncResult> {
   if (action === 'auto' && (!config.enabled || !config.autoSync)) {
     return { ok: true, action, message: 'Automatic WebDAV sync is disabled.' };
   }
+  const client = await withCurrentWebDavConfig(
+    config,
+    async (signal) => new WebDavClient(undefined, signal),
+  );
   if (!config.serverUrl.trim())
     return saveFailure(config, action, 'A WebDAV server URL is required.');
 
   try {
     if (action === 'test') {
-      await new WebDavClient().test(config);
+      await client.test(config);
       return saveSuccess(config, action, 'WebDAV connection test passed.');
     }
-    if (action === 'upload') return await uploadLocal(config, action);
-    if (action === 'pull') return await pullRemote(config);
-    return await autoSync(config);
+    if (action === 'upload') return await uploadLocal(config, client);
+    if (action === 'pull') return await pullRemote(config, client);
+    return await autoSync(config, client);
   } catch (error) {
     return saveFailure(config, action, errorMessage(error));
   }
 }
 
-async function uploadLocal(config: WebDavConfig, action: WebDavAction): Promise<WebDavSyncResult> {
+async function uploadLocal(config: WebDavConfig, client: WebDavClient): Promise<WebDavSyncResult> {
   const state = await loadAppState();
-  const client = new WebDavClient();
   const etag = await client.upload(config, createWebDavDocument(state, config.clientId));
   const hash = await hashAppState(state);
   return saveSuccess(
     config,
-    action,
+    'upload',
     'Local configuration uploaded to WebDAV.',
     {
       localHash: hash,
@@ -61,11 +73,10 @@ async function uploadLocal(config: WebDavConfig, action: WebDavAction): Promise<
   );
 }
 
-async function pullRemote(config: WebDavConfig): Promise<WebDavSyncResult> {
-  const client = new WebDavClient();
+async function pullRemote(config: WebDavConfig, client: WebDavClient): Promise<WebDavSyncResult> {
   const remote = await client.download(config);
   if (!remote) return saveFailure(config, 'pull', 'The remote WebDAV document does not exist.');
-  const merged = await mergeRemote(remote.document.state);
+  const merged = await withCurrentWebDavConfig(config, () => mergeRemote(remote.document.state));
   const [localHash, remoteHash] = await Promise.all([
     hashAppState(merged.state),
     hashAppState(remote.document.state),
@@ -79,12 +90,11 @@ async function pullRemote(config: WebDavConfig): Promise<WebDavSyncResult> {
   );
 }
 
-async function autoSync(config: WebDavConfig): Promise<WebDavSyncResult> {
-  const client = new WebDavClient();
+async function autoSync(config: WebDavConfig, client: WebDavClient): Promise<WebDavSyncResult> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const remote = await client.download(config);
-    const local = await loadAppState();
     if (!remote) {
+      const local = await loadAppState();
       try {
         const etag = await client.upload(config, createWebDavDocument(local, config.clientId), {
           createOnly: true,
@@ -103,7 +113,7 @@ async function autoSync(config: WebDavConfig): Promise<WebDavSyncResult> {
       }
     }
 
-    const merged = await mergeRemote(remote.document.state);
+    const merged = await withCurrentWebDavConfig(config, () => mergeRemote(remote.document.state));
     const [remoteHash, mergedHash] = await Promise.all([
       hashAppState(remote.document.state),
       hashAppState(merged.state),
@@ -149,7 +159,7 @@ async function saveSuccess(
   summary?: WebDavSyncResult['summary'],
 ): Promise<WebDavSyncResult> {
   await updateWebDavConfig((current) =>
-    sameWebDavEndpoint(current, config) ? withStatus(current, 'success', message, hashes) : current,
+    sameWebDavSettings(current, config) ? withStatus(current, 'success', message, hashes) : current,
   );
   return summary ? { ok: true, action, message, summary } : { ok: true, action, message };
 }
@@ -160,7 +170,7 @@ async function saveFailure(
   message: string,
 ): Promise<WebDavSyncResult> {
   await updateWebDavConfig((current) =>
-    sameWebDavEndpoint(current, config) ? withStatus(current, 'error', message) : current,
+    sameWebDavSettings(current, config) ? withStatus(current, 'error', message) : current,
   );
   return { ok: false, action, message };
 }

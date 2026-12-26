@@ -7,6 +7,7 @@ import {
   type WebDavConfig,
 } from '../src/domain/webdav';
 import { WebDavClient, WebDavConflictError } from '../src/infrastructure/webdav-client';
+import { SETTINGS_CHANGED, saveWebDavSettings } from '../src/infrastructure/webdav-storage';
 import { runWebDavAction } from '../src/infrastructure/webdav-sync';
 
 let state: AppState;
@@ -18,17 +19,15 @@ vi.mock('../src/infrastructure/app-storage', () => ({
     return state;
   },
 }));
-vi.mock('../src/infrastructure/webdav-storage', () => ({
-  loadWebDavConfig: async () => structuredClone(config),
-  updateWebDavConfig: async (update: (current: WebDavConfig) => WebDavConfig) => {
-    config = update(config);
-    return config;
+vi.mock('wxt/utils/storage', () => ({
+  storage: {
+    defineItem: () => ({
+      getValue: async () => structuredClone(config),
+      setValue: async (next: WebDavConfig) => {
+        config = structuredClone(next);
+      },
+    }),
   },
-  sameWebDavEndpoint: (a: WebDavConfig, b: WebDavConfig) =>
-    a.serverUrl === b.serverUrl &&
-    a.remotePath === b.remotePath &&
-    a.username === b.username &&
-    a.password === b.password,
 }));
 
 beforeEach(() => {
@@ -37,6 +36,58 @@ beforeEach(() => {
 });
 
 describe('WebDAV synchronization lifecycle', () => {
+  it('refuses stale commands and settings even after switching back to the same destination', async () => {
+    const original = structuredClone(config);
+    const upload = vi.spyOn(WebDavClient.prototype, 'upload').mockResolvedValue(undefined);
+    await saveWebDavSettings({ ...config, remotePath: 'other.json' });
+    await saveWebDavSettings({ ...config, remotePath: original.remotePath });
+    await saveWebDavSettings(config);
+    expect(config.settingsRevision).toBe(2);
+    await expect(saveWebDavSettings(original)).rejects.toThrow(SETTINGS_CHANGED);
+    expect(await runWebDavAction('upload', original.settingsRevision)).toMatchObject({
+      ok: false,
+      message: SETTINGS_CHANGED,
+    });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each(['pull', 'auto'] as const)(
+    'discards a late %s and a queued upload after changing accounts',
+    async (action) => {
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      vi.spyOn(WebDavClient.prototype, 'download').mockImplementation(async () => {
+        started.resolve();
+        await finish.promise;
+        const other = { ...createDefaultState(20), rules: [{ ...createRule(20), id: 'from-a' }] };
+        return { document: createWebDavDocument(other, 'a') };
+      });
+      const upload = vi.spyOn(WebDavClient.prototype, 'upload').mockResolvedValue(undefined);
+      const pulling = runWebDavAction(action);
+      await started.promise;
+      const queued = runWebDavAction('upload', config.settingsRevision);
+      await saveWebDavSettings({ ...config, username: 'account-b', autoSync: false });
+      finish.resolve();
+      for (const result of await Promise.all([pulling, queued])) {
+        expect(result).toMatchObject({ ok: false, message: SETTINGS_CHANGED });
+      }
+      expect(state.rules.map((rule) => rule.id)).toEqual(['local']);
+      expect(config.lastResult).toBe('never');
+      expect(upload).not.toHaveBeenCalled();
+    },
+  );
+
+  it('stops before PUT when settings change during collection creation', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      await saveWebDavSettings({ ...config, enabled: false });
+      return new Response(null, { status: 201 });
+    });
+    expect(await runWebDavAction('upload')).toMatchObject({ ok: false, message: SETTINGS_CHANGED });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBe('MKCOL');
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  });
+
   it('merges into current storage after download, retaining edits made during the request', async () => {
     const remote = { ...createDefaultState(10), rules: [{ ...createRule(10), id: 'remote' }] };
     vi.spyOn(WebDavClient.prototype, 'download').mockImplementation(async () => {

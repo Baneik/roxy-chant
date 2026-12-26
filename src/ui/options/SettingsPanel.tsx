@@ -70,8 +70,9 @@ export function SettingsPanel({
     if (revision === webDavRevision.current) {
       setDraft(saved);
       setWebDavDirty(false);
+    } else {
+      setDraft((current) => ({ ...current, settingsRevision: saved.settingsRevision }));
     }
-    notify(t('saved'));
     return saved;
   };
 
@@ -80,10 +81,8 @@ export function SettingsPanel({
     if (action === 'pull' && !window.confirm(t('confirmPull'))) return;
     setWorking(true);
     try {
-      const revision = webDavRevision.current;
-      await saveWebDavPreferences(draft);
-      if (revision === webDavRevision.current) setWebDavDirty(false);
-      const result = await requestWebDavAction(action);
+      const saved = await saveConfig();
+      const result = await requestWebDavAction(action, saved.settingsRevision);
       notify(result.message, !result.ok);
     } catch (error) {
       notify(error instanceof Error ? error.message : t('operationFailed'), true);
@@ -267,9 +266,11 @@ export function SettingsPanel({
               variant="primary"
               disabled={working}
               onClick={() =>
-                void saveConfig().catch((error: unknown) =>
-                  notify(error instanceof Error ? error.message : t('operationFailed'), true),
-                )
+                void saveConfig()
+                  .then(() => notify(t('saved')))
+                  .catch((error: unknown) =>
+                    notify(error instanceof Error ? error.message : t('operationFailed'), true),
+                  )
               }
             >
               {t('saveWebDav')}
