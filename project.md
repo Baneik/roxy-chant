@@ -30,8 +30,9 @@
 - [x] 三语编辑界面、本地预览、无效输入阻止保存。
 - [x] 原有回归与新增并发/生命周期测试。
 - [x] 文件导入导出包含全部预设变量，支持仅预设文件、旧版规则文件与变量冲突重命名，规则和预设通过后台一次写入。
-- [x] Chromium 无头静音的真实扩展、iframe、编辑操作和本地 WebDAV 集成验证。
+- [x] Chromium 无头静音的真实扩展、iframe、编辑操作和本地 WebDAV 集成验证。运行 `npm run test:browser` 可复测导入、请求匹配、编辑器与 WebDAV 切换配置。
 - [x] Chromium 与 Firefox MV3 构建。
+- [x] Firefox 临时加载扩展后验证规则导入、SPA 路由、请求头透传、表单匹配和捕获组替换。
 
-Firefox 已完成构建校验，尚未在本次环境运行 Firefox 扩展端到端测试。
+Firefox 验证使用临时测试副本，仓库中的 Playwright 自动化套件当前仅覆盖 Chromium。
 公开商店上架、签名及用户实际 WebDAV 服务验证属于后续发行工作。
